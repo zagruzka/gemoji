@@ -22,6 +22,7 @@ import { DEFAULT_WORDTRAP_WORDS } from "./words";
 
 export const WORD_GUESS_DURATION_MS = 30_000;
 export const ROUND_END_DURATION_MS = 6_000;
+export const TRAP_DURATION_TURNS = 3;
 const MAX_LOGS = 40;
 
 function normalizeWord(raw: string): string {
@@ -169,7 +170,7 @@ function startNewRoundState(
 /**
  * Maju ke giliran pemain hidup berikutnya dan menurunkan counter semua trap aktif
  * (kecuali trap yang baru saja dipasang di giliran ini).
- * Trap yang habis 1 putarannya (turnsRemaining <= 0 atau giliran kembali ke pemilik trap)
+ * Trap yang sudah melewati 3 giliran (turnsRemaining <= 0)
  * otomatis berakhir, mencetak log trap, dan mengembalikan warna huruf sesuai aslinya.
  */
 function advanceTurnAndTickTraps(
@@ -184,7 +185,6 @@ function advanceTurnAndTickTraps(
     state.players,
     state.currentTurnIndex,
   );
-  const nextTurnPlayerId = state.turnOrder[nextTurnIndex] ?? null;
 
   const nextGuessedLetters = { ...state.guessedLetters };
   const survivingTraps: ActiveTrap[] = [];
@@ -199,7 +199,7 @@ function advanceTurnAndTickTraps(
     }
 
     const remaining = trap.turnsRemaining - 1;
-    const expired = remaining <= 0 || nextTurnPlayerId === trap.ownerId;
+    const expired = remaining <= 0;
 
     if (!expired) {
       survivingTraps.push({ ...trap, turnsRemaining: remaining });
@@ -550,8 +550,7 @@ export function reduceWordtrap(
 
     case "USE_TRAP": {
       const { letter, slotIndex } = action.data;
-      const aliveCount = getAlivePlayers(state.players).length;
-      const turnsRemaining = Math.max(1, aliveCount - 1);
+      const turnsRemaining = TRAP_DURATION_TURNS;
       const actualInWord = state.secretWord.includes(letter);
 
       const newTrap: ActiveTrap = {

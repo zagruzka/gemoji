@@ -41,7 +41,7 @@ export interface ActiveTrap {
   slotIndex: number | null;
   /** Apakah huruf tersebut sebenarnya ada di secretWord */
   actualInWord: boolean;
-  /** Sisa giliran sebelum 1 putaran penuh berakhir */
+  /** Sisa giliran sebelum trap terungkap (3 giliran) */
   turnsRemaining: number;
 }
 

@@ -59,7 +59,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
       "Adu cepat menghabiskan kartu dengan kombinasi warna, aksi Skip dan Reverse, tumpuk +2/+4, serta teriak UNO!",
     playStyle: "ffa",
     minPlayers: 2,
-    maxPlayers: 10,
+    maxPlayers: 8,
     icon: PlayingCardsFanIcon,
     status: "available",
     accent: "green",

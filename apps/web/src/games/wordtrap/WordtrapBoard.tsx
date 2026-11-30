@@ -463,7 +463,7 @@ export function WordtrapBoard({
                   ? selectedSlot === null
                     ? "Langkah 1: Ketuk 1 slot kosong di atas untuk dipasangi huruf palsu."
                     : `Langkah 2: Pilih 1 huruf palsu di keyboard untuk dipasang di slot #${selectedSlot + 1}!`
-                  : "Pilih 1 huruf yang belum terpakai di keyboard. Huruf ini akan tampil HIJAU bagi semua pemain selama 1 putaran!"}
+                  : "Pilih 1 huruf yang belum terpakai di keyboard. Huruf ini akan tampil HIJAU bagi semua pemain selama 3 giliran!"}
               </div>
             )}
           </>

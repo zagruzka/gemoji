@@ -14,6 +14,7 @@ import {
   PlayIcon,
   RefreshCwIcon,
   RotateCcwIcon,
+  RotateCwIcon,
   SkipForwardIcon,
   TrophyIcon,
 } from "lucide-react";
@@ -143,7 +144,7 @@ function renderCornerSymbol(value: UnoCard["value"], large = false) {
 
 interface UnoCardTileProps {
   card: UnoCard;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "table";
   playable?: boolean;
   selected?: boolean;
   highlighted?: boolean;
@@ -189,9 +190,15 @@ function UnoCardTile({
           ? "text-[#4a2b00]"
           : "text-white";
 
-  const corner = renderCornerSymbol(card.value, size === "lg");
-  const dims = size === "lg" ? "h-32 w-22 rounded-2xl" : "h-26 w-18 rounded-xl";
-  const cornerTextSize = size === "lg" ? "text-lg" : "text-base";
+  const isLarge = size === "lg" || size === "table";
+  const corner = renderCornerSymbol(card.value, isLarge);
+  const dims =
+    size === "lg"
+      ? "h-32 w-22 rounded-2xl"
+      : size === "table"
+        ? "h-26 w-18 rounded-xl sm:h-32 sm:w-22 sm:rounded-2xl"
+        : "h-26 w-18 rounded-xl";
+  const cornerTextSize = size === "lg" ? "text-lg" : size === "table" ? "text-base sm:text-lg" : "text-base";
   const hasEnteredRef = useRef(enterDelay === undefined);
 
   return (
@@ -267,7 +274,7 @@ function UnoCardTile({
           unplayable ? "" : "drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]",
         ].join(" ")}
       >
-        {renderCardSymbol(card.value, size === "lg")}
+        {renderCardSymbol(card.value, isLarge)}
       </span>
     </motion.button>
   );
@@ -286,6 +293,60 @@ function getCardOverlapClass(cardCount: number): string {
     default:
       return "";
   }
+}
+
+/**
+ * Sebar lawan (selain diri sendiri di bawah) mengelilingi meja secara searah jarum jam:
+ * 2 pemain (1 lawan): 1 atas tengah
+ * 3 pemain (2 lawan): 2 atas
+ * 4 pemain (3 lawan): 1 kiri, 1 atas, 1 kanan
+ * 5 pemain (4 lawan): 1 kiri, 2 atas, 1 kanan
+ * 6 pemain (5 lawan): 1 kiri, 3 atas, 1 kanan
+ * 7 pemain (6 lawan): 2 kiri, 2 atas, 2 kanan
+ * 8 pemain (7 lawan): 2 kiri, 3 atas, 2 kanan
+ */
+function distributeOpponentsAroundTable<T>(opponents: T[]): {
+  left: T[];
+  top: T[];
+  right: T[];
+} {
+  const count = opponents.length;
+  let leftCount = 0;
+  let topCount = count;
+  let rightCount = 0;
+
+  if (count <= 2) {
+    leftCount = 0;
+    topCount = count;
+    rightCount = 0;
+  } else if (count === 3) {
+    leftCount = 1;
+    topCount = 1;
+    rightCount = 1;
+  } else if (count === 4) {
+    leftCount = 1;
+    topCount = 2;
+    rightCount = 1;
+  } else if (count === 5) {
+    leftCount = 1;
+    topCount = 3;
+    rightCount = 1;
+  } else if (count === 6) {
+    leftCount = 2;
+    topCount = 2;
+    rightCount = 2;
+  } else {
+    leftCount = 2;
+    topCount = 3;
+    rightCount = 2;
+  }
+
+  // Searah jarum jam mulai dari bawah (me): kiri (bawah -> atas), atas (kiri -> kanan), kanan (atas -> bawah)
+  const left = opponents.slice(0, leftCount).reverse();
+  const top = opponents.slice(leftCount, leftCount + topCount);
+  const right = opponents.slice(leftCount + topCount, leftCount + topCount + rightCount);
+
+  return { left, top, right };
 }
 
 interface DrawFlyItem {
@@ -649,7 +710,7 @@ export function UnoBoard({
     view.me.isMyTurn && view.me.canPass && view.me.playableCardIds.length === 0;
   const showHandTurnOutline =
     view.me.isMyTurn &&
-    !selectedCardId &&
+    !canPlaySelectedOnTable &&
     !pendingWildCardId &&
     !mustDrawDeck &&
     !mustSkip;
@@ -670,6 +731,69 @@ export function UnoBoard({
       ? `${currentTurnPlayer.nickname} sedang offline...`
       : `Menunggu giliran ${currentTurnPlayer?.nickname ?? "..."}...`;
 
+  const mePlayer = playerById.get(view.me.id);
+  const myTurnIndex = view.turnOrder.indexOf(view.me.id);
+  const orderedOpponentIds =
+    myTurnIndex >= 0
+      ? [
+        ...view.turnOrder.slice(myTurnIndex + 1),
+        ...view.turnOrder.slice(0, myTurnIndex),
+      ]
+      : view.turnOrder.filter((pid) => pid !== view.me.id);
+
+  const {
+    left: leftOpponents,
+    top: topOpponents,
+    right: rightOpponents,
+  } = distributeOpponentsAroundTable(orderedOpponentIds);
+  const hasSideSeats = leftOpponents.length > 0 || rightOpponents.length > 0;
+
+  const renderOpponentSeat = (pid: string) => {
+    const p = playerById.get(pid);
+    if (!p) return null;
+    const isOffline = onlineById?.[pid] === false;
+    const isCurrent = pid === view.currentTurnPlayerId;
+    return (
+      <div
+        key={pid}
+        ref={(el) => {
+          if (el) playerChipRefs.current.set(pid, el);
+          else playerChipRefs.current.delete(pid);
+        }}
+        className={[
+          "relative flex w-[58px] flex-col items-center rounded-2xl border-2 px-1 py-1.5 text-center transition duration-200 sm:w-[78px] sm:px-1.5",
+          isOffline
+            ? "border-dashed border-[#e0326a] bg-[#fff0f5] text-[#9b1342] opacity-80"
+            : isCurrent
+              ? "z-10 scale-105 border-[#e0326a] bg-[#ffe694] text-[#5c1632] ring-3 ring-[#e0326a]/40 shadow-[0_0_16px_rgba(224,50,106,0.35)]"
+              : "border-[#d8cfa3] bg-[#fffdf0] text-[#4e3e4d]",
+        ].join(" ")}
+      >
+        {p.unoDeclared && p.cardCount === 1 && (
+          <span className="font-display absolute -top-2.5 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#e0326a] bg-[#ffe047] px-1.5 py-0.2 text-[9px] font-bold text-[#5c1632] shadow-xs">
+            UNO!
+          </span>
+        )}
+
+        <div className="relative mb-1">
+          <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
+          <span
+            className={[
+              "font-display absolute -bottom-1 -right-1.5 z-20 flex h-4.5 min-w-4.5 items-center justify-center rounded-full border border-white px-1 text-[10px] font-bold leading-none shadow-xs",
+              p.cardCount === 1 ? "bg-[#e0326a] text-white" : "bg-[#3d2940] text-white",
+            ].join(" ")}
+          >
+            {p.cardCount}
+          </span>
+        </div>
+
+        <span className="w-full truncate text-[10px] font-extrabold leading-tight sm:text-[11px]">
+          {p.nickname}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-xl space-y-3">
       <GamePanel
@@ -687,290 +811,304 @@ export function UnoBoard({
           </div>
         }
       >
-        {/* Players & Turn Order Strip */}
-        <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
-          {view.turnOrder.map((pid) => {
-            const p = playerById.get(pid);
-            if (!p) return null;
-            const isOffline = onlineById?.[pid] === false;
-            const isCurrent = pid === view.currentTurnPlayerId;
-            return (
-              <div
-                key={pid}
-                ref={(el) => {
-                  if (el) playerChipRefs.current.set(pid, el);
-                  else playerChipRefs.current.delete(pid);
-                }}
-                className={[
-                  "inline-flex items-center gap-1.5 rounded-full border-2 px-2.5 py-1 text-xs font-extrabold transition",
-                  isOffline
-                    ? "border-dashed border-[#e0326a] bg-[#fff0f5] text-[#9b1342] opacity-80"
-                    : isCurrent
-                      ? "scale-105 border-[#e0326a] bg-[#ffe694] text-[#5c1632] shadow"
-                      : "border-[#d8cfa3] bg-[#fffdf0] text-[#4e3e4d]",
-                ].join(" ")}
-              >
-                <AvatarBadge avatar={p.avatar} size="xs" offline={isOffline} />
-                <span>{p.nickname}</span>
-                <span
-                  className={[
-                    "rounded-full px-1.5 py-0.2 text-[10px]",
-                    p.cardCount === 1
-                      ? "bg-[#e0326a] text-white"
-                      : "bg-black/10 text-[#3d2940]",
-                  ].join(" ")}
-                >
-                  {p.cardCount}
-                </span>
-                {p.unoDeclared && p.cardCount === 1 && (
-                  <span className="font-display rounded-full bg-[#ffe047] px-1.5 text-[10px] font-bold text-[#5c1632]">
-                    UNO!
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Direction & Active Color Info Bar */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#d8cfa3] bg-[#ebe4be] px-3 py-1.5 text-xs font-extrabold text-[#5c1632]">
-          <span className="inline-flex items-center gap-1">
-            <RefreshCwIcon
-              className={`h-3.5 w-3.5 ${view.direction === -1 ? "-scale-x-100" : ""}`}
-            />
-            {view.direction === 1 ? "Searah" : "Berlawanan"}
-          </span>
-
-          <span
-            className={`font-display inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${activeColorMeta.pill}`}
-          >
-            Warna: {activeColorMeta.label}
-          </span>
-
-          {view.config.stacking && (
-            <span className="text-[11px] font-bold text-[#6e6049]">Stack +2/+4 ON</span>
-          )}
-        </div>
-
-        {/* Center Play Table: Draw Pile + Discard Pile + Overlays (Zero ViewHeight Shift!) */}
-        <div
-          onClick={handleTableClickToPlay}
-          className={[
-            "relative mb-3 flex min-h-[214px] items-center justify-center gap-6 overflow-hidden rounded-3xl border-2 px-4 pb-11 pt-5 transition",
-            canPlaySelectedOnTable
-              ? "cursor-pointer border-transparent bg-[#fff5cc] outline-3 outline-dashed -outline-offset-3 outline-[#e0326a]"
-              : "border-[#d8cfa3] bg-[#fffbe6]",
-          ].join(" ")}
-        >
-          {/* Draw Pile */}
-          <div
-            className={`flex flex-col items-center gap-1.5 transition-opacity ${canPlaySelectedOnTable || mustSkip ? "opacity-35" : "opacity-100"}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <motion.button
-              ref={deckRef}
-              type="button"
-              disabled={!view.me.canDraw}
-              animate={
-                mustDrawDeck && !canPlaySelectedOnTable
-                  ? { scale: [1, 1.07] }
-                  : { scale: 1 }
-              }
-              transition={
-                mustDrawDeck && !canPlaySelectedOnTable
-                  ? {
-                    repeat: Infinity,
-                    repeatType: "mirror",
-                    duration: 0.9,
-                    ease: "easeInOut",
-                  }
-                  : { duration: 0.15 }
-              }
-              whileHover={view.me.canDraw ? { y: -4, scale: 1.04 } : undefined}
-              whileTap={view.me.canDraw ? { scale: 0.96 } : undefined}
-              onClick={() => {
-                setSelectedCardId(null);
-                setPendingWildCardId(null);
-                onAction("DRAW_CARD", {});
-              }}
+        {/* Table Arena with Opponents Seated Around the Table */}
+        <div className="mb-3 space-y-2">
+          {/* Top Seats (1–3 opponents) */}
+          {topOpponents.length > 0 && (
+            <div
               className={[
-                "font-display relative flex h-32 w-22 flex-col items-center justify-evenly rounded-2xl border-[3px] border-[#3d1736] bg-gradient-to-b from-[#6540bb] to-[#3f2087] text-white shadow-[0_6px_0_#271257] outline-none transition",
-                mustDrawDeck
-                  ? "cursor-pointer ring-4 ring-[#ffe047]"
-                  : view.me.canDraw
-                    ? "cursor-pointer ring-2 ring-[#ffe694]/80"
-                    : "cursor-default opacity-75",
+                "flex items-center justify-around gap-2 pt-1",
+                hasSideSeats
+                  ? topOpponents.length === 3
+                    ? "px-4 sm:px-10"
+                    : "px-12 sm:px-20"
+                  : "px-2 sm:px-6",
               ].join(" ")}
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0.5 rounded-[10px] border-2 border-white/40"
-              />
-              {view.pendingDraw > 1 && (
-                <span className="font-display pointer-events-none absolute -top-3.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#fff5a8] bg-gradient-to-b from-[#ff5a5f] to-[#c72258] px-2.5 py-0.5 text-xs font-extrabold text-white shadow-[0_3px_0_#7d1136]">
-                  +{view.pendingDraw}
-                </span>
-              )}
-              <span></span>
-              <UnoBackLogo />
-              <span className="rounded-full bg-black/30 px-2 py-0.2 text-[10px]">
-                {view.drawPileCount} kartu
-              </span>
-            </motion.button>
-            <span
-              className={`text-[11px] font-extrabold ${mustDrawDeck ? "text-[#c72258]" : "text-[#786b51]"}`}
-            >
-              {mustDrawDeck ? "Ambil!" : "Deck"}
-            </span>
-          </div>
-
-          {/* Discard Pile */}
-          <div
-            className={`flex flex-col items-center gap-1.5 transition-opacity ${canPlaySelectedOnTable || mustDrawDeck || mustSkip ? "opacity-35" : "opacity-100"}`}
-          >
-            <div ref={discardRef}>
-              <UnoCardTile card={displayedTopDiscard} size="lg" />
-            </div>
-            <span className="text-[11px] font-extrabold text-[#786b51]">Kartu Teratas</span>
-          </div>
-
-          {/* Full-Table Clickable Overlay when a playable card is raised (Never Blocked by Cards!) */}
-          {canPlaySelectedOnTable && (
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleTableClickToPlay();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleTableClickToPlay();
-                }
-              }}
-              className="absolute inset-0 z-[25] flex cursor-pointer items-center justify-center px-4"
-            >
-              <div className="font-display rounded-2xl border-2 border-[#e0326a] bg-[#fffdf0]/95 px-4 py-2 text-center text-sm font-bold text-[#c72258] shadow-lg">
-                Klik meja untuk memainkan kartu
-              </div>
+              {topOpponents.map((pid) => renderOpponentSeat(pid))}
             </div>
           )}
 
-          {/* Bottom-Center Overlay: UNO!, Dorr! & Skip (Blue, No ViewHeight Shift) */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex items-center justify-center gap-2 px-3">
-            {view.me.canCallUno && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAction("CALL_UNO", {});
-                }}
-                className="font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#fff8a6] bg-gradient-to-b from-[#fff05a] to-[#ffae19] px-3 py-1.5 text-xs font-bold text-[#5c1632] shadow-[0_3px_0_#c9386b] transition hover:brightness-105 active:translate-y-0.5"
-              >
-                <MegaphoneIcon className="h-3.5 w-3.5" />
-                UNO!
-              </button>
+          {/* Middle Row: Left Seats + Center Play Table + Right Seats */}
+          <div className="flex items-stretch gap-1.5 sm:gap-2.5">
+            {leftOpponents.length > 0 && (
+              <div className="flex shrink-0 flex-col justify-around gap-2 py-1">
+                {leftOpponents.map((pid) => renderOpponentSeat(pid))}
+              </div>
             )}
 
-            {vulnerablePlayer &&
-              vulnerablePlayer.id !== view.me.id &&
-              catchReadyForPlayerId === vulnerablePlayer.id && (
-                <button
+            {/* Center Play Table: Draw Pile + Discard Pile + Overlays (Zero ViewHeight Shift!) */}
+            <div
+              onClick={handleTableClickToPlay}
+              className={[
+                "relative flex min-h-[208px] flex-1 min-w-0 items-center justify-center overflow-hidden rounded-3xl border-2 pt-5 transition duration-200 sm:min-h-[214px]",
+                hasSideSeats
+                  ? "gap-2.5 px-2 pb-16 sm:gap-6 sm:px-4 sm:pb-11"
+                  : "gap-6 px-4 pb-11",
+                canPlaySelectedOnTable
+                  ? "z-10 scale-105 cursor-pointer border-[#e0326a] bg-[#fff5cc] ring-4 ring-[#e0326a]/45 shadow-[0_0_24px_rgba(224,50,106,0.45)]"
+                  : "border-[#d8cfa3] bg-[#fffbe6]",
+              ].join(" ")}
+            >
+              {/* Draw Pile */}
+              <div
+                className={`flex flex-col items-center gap-1.5 transition-opacity ${canPlaySelectedOnTable || mustSkip ? "opacity-35" : "opacity-100"}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <motion.button
+                  ref={deckRef}
                   type="button"
+                  disabled={!view.me.canDraw}
+                  animate={
+                    mustDrawDeck && !canPlaySelectedOnTable
+                      ? { scale: [1, 1.07] }
+                      : { scale: 1 }
+                  }
+                  transition={
+                    mustDrawDeck && !canPlaySelectedOnTable
+                      ? {
+                        repeat: Infinity,
+                        repeatType: "mirror",
+                        duration: 0.9,
+                        ease: "easeInOut",
+                      }
+                      : { duration: 0.15 }
+                  }
+                  whileHover={view.me.canDraw ? { y: -4, scale: 1.04 } : undefined}
+                  whileTap={view.me.canDraw ? { scale: 0.96 } : undefined}
+                  onClick={() => {
+                    setSelectedCardId(null);
+                    setPendingWildCardId(null);
+                    onAction("DRAW_CARD", {});
+                  }}
+                  className={[
+                    "font-display relative flex flex-col items-center justify-evenly border-[3px] border-[#3d1736] bg-gradient-to-b from-[#6540bb] to-[#3f2087] text-white shadow-[0_6px_0_#271257] outline-none transition",
+                    hasSideSeats
+                      ? "h-26 w-18 rounded-xl sm:h-32 sm:w-22 sm:rounded-2xl"
+                      : "h-32 w-22 rounded-2xl",
+                    mustDrawDeck
+                      ? "cursor-pointer ring-4 ring-[#ffe047]"
+                      : view.me.canDraw
+                        ? "cursor-pointer ring-2 ring-[#ffe694]/80"
+                        : "cursor-default opacity-75",
+                  ].join(" ")}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0.5 rounded-[10px] border-2 border-white/40"
+                  />
+                  {view.pendingDraw > 1 && (
+                    <span className="font-display pointer-events-none absolute -top-3.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#fff5a8] bg-gradient-to-b from-[#ff5a5f] to-[#c72258] px-2.5 py-0.5 text-xs font-extrabold text-white shadow-[0_3px_0_#7d1136]">
+                      +{view.pendingDraw}
+                    </span>
+                  )}
+                  <span></span>
+                  <span className={hasSideSeats ? "scale-85 sm:scale-100" : ""}>
+                    <UnoBackLogo />
+                  </span>
+                  <span className="rounded-full bg-black/30 px-2 py-0.2 text-[10px]">
+                    {view.drawPileCount} kartu
+                  </span>
+                </motion.button>
+                <span
+                  className={`text-[11px] font-extrabold ${mustDrawDeck ? "text-[#c72258]" : "text-[#786b51]"}`}
+                >
+                  {mustDrawDeck ? "Ambil!" : "Deck"}
+                </span>
+              </div>
+
+              {/* Discard Pile */}
+              <div
+                className={`flex flex-col items-center gap-1.5 transition-opacity ${canPlaySelectedOnTable || mustDrawDeck || mustSkip ? "opacity-35" : "opacity-100"}`}
+              >
+                <div ref={discardRef}>
+                  <UnoCardTile card={displayedTopDiscard} size={hasSideSeats ? "table" : "lg"} />
+                </div>
+                <span className="text-[11px] font-extrabold text-[#786b51]">Kartu Teratas</span>
+              </div>
+
+              {/* Full-Table Clickable Overlay when a playable card is raised (Never Blocked by Cards!) */}
+              {canPlaySelectedOnTable && (
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onAction("CATCH_UNO", { targetPlayerId: vulnerablePlayer.id });
+                    handleTableClickToPlay();
                   }}
-                  className="font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#ffb4ce] bg-gradient-to-b from-[#ff72a0] to-[#d4245f] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_3px_0_#8f143e] transition hover:brightness-105 active:translate-y-0.5"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleTableClickToPlay();
+                    }
+                  }}
+                  className="absolute inset-0 z-[25] flex cursor-pointer items-center justify-center px-4"
                 >
-                  <AlertTriangleIcon className="h-3.5 w-3.5" />
-                  DORRRR!
-                </button>
+                  <div className="font-display rounded-2xl border-2 border-[#e0326a] bg-[#fffdf0]/95 px-4 py-2 text-center text-sm font-bold text-[#c72258] shadow-lg">
+                    Klik meja untuk memainkan kartu
+                  </div>
+                </div>
               )}
 
-            {view.me.canPass && (
-              <motion.button
-                type="button"
-                animate={mustSkip ? { scale: [1, 1.12] } : { scale: 1 }}
-                transition={
-                  mustSkip
-                    ? {
-                      repeat: Infinity,
-                      repeatType: "mirror",
-                      duration: 0.9,
-                      ease: "easeInOut",
-                    }
-                    : { duration: 0.15 }
-                }
-                whileTap={{ scale: 0.95 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedCardId(null);
-                  setPendingWildCardId(null);
-                  onAction("PASS_TURN", {});
-                }}
+              {/* Bottom-Left: Direction Status & Bottom-Right: Active Color */}
+              <div className="pointer-events-none absolute inset-x-2.5 bottom-2 z-15 flex items-center justify-between gap-2">
+                <span
+                  title={
+                    view.direction === 1
+                      ? "Searah jarum jam"
+                      : "Berlawanan arah jarum jam"
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-[#d8cfa3] bg-[#ebe4be]/95 px-2 py-0.5 text-[10px] font-extrabold text-[#5c1632] shadow-xs sm:px-2.5 sm:text-[11px]"
+                >
+                  <span>Arah:</span>
+                  {view.direction === 1 ? (
+                    <RotateCwIcon className="h-3.5 w-3.5 stroke-[2.75]" />
+                  ) : (
+                    <RotateCcwIcon className="h-3.5 w-3.5 stroke-[2.75]" />
+                  )}
+                </span>
+
+                <span
+                  className={`font-display inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-xs sm:px-2.5 sm:text-[11px] ${activeColorMeta.pill}`}
+                >
+                  {activeColorMeta.label}
+                </span>
+              </div>
+
+              {/* Bottom-Center Overlay: UNO!, Dorr! & Skip (Blue, No ViewHeight Shift) */}
+              <div
                 className={[
-                  "font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#d5dce3] bg-gradient-to-b from-[#ffffff] to-[#eef2f6] px-3.5 py-1.5 text-xs font-bold text-[#3a424c] shadow-[0_3px_0_#9aa5b1] outline-none transition hover:brightness-105",
-                  canPlaySelectedOnTable ? "opacity-35" : "opacity-100",
-                  mustSkip ? "ring-4 ring-[#ffe047]" : "",
+                  "pointer-events-none absolute inset-x-0 z-20 flex items-center justify-center gap-2 px-3",
+                  hasSideSeats ? "bottom-9 sm:bottom-2" : "bottom-2",
                 ].join(" ")}
               >
-                <SkipForwardIcon className="h-3.5 w-3.5" />
-                Skip
-              </motion.button>
+                {view.me.canCallUno && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAction("CALL_UNO", {});
+                    }}
+                    className="font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#fff8a6] bg-gradient-to-b from-[#fff05a] to-[#ffae19] px-3 py-1.5 text-xs font-bold text-[#5c1632] shadow-[0_3px_0_#c9386b] transition hover:brightness-105 active:translate-y-0.5"
+                  >
+                    <MegaphoneIcon className="h-3.5 w-3.5" />
+                    UNO!
+                  </button>
+                )}
+
+                {vulnerablePlayer &&
+                  vulnerablePlayer.id !== view.me.id &&
+                  catchReadyForPlayerId === vulnerablePlayer.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAction("CATCH_UNO", { targetPlayerId: vulnerablePlayer.id });
+                      }}
+                      className="font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#ffb4ce] bg-gradient-to-b from-[#ff72a0] to-[#d4245f] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_3px_0_#8f143e] transition hover:brightness-105 active:translate-y-0.5"
+                    >
+                      <AlertTriangleIcon className="h-3.5 w-3.5" />
+                      DORRRR!
+                    </button>
+                  )}
+
+                {view.me.canPass && (
+                  <motion.button
+                    type="button"
+                    animate={mustSkip ? { scale: [1, 1.12] } : { scale: 1 }}
+                    transition={
+                      mustSkip
+                        ? {
+                          repeat: Infinity,
+                          repeatType: "mirror",
+                          duration: 0.9,
+                          ease: "easeInOut",
+                        }
+                        : { duration: 0.15 }
+                    }
+                    whileTap={{ scale: 0.95 }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedCardId(null);
+                      setPendingWildCardId(null);
+                      onAction("PASS_TURN", {});
+                    }}
+                    className={[
+                      "font-display pointer-events-auto inline-flex cursor-pointer items-center gap-1 rounded-xl border-2 border-[#d5dce3] bg-gradient-to-b from-[#ffffff] to-[#eef2f6] px-3.5 py-1.5 text-xs font-bold text-[#3a424c] shadow-[0_3px_0_#9aa5b1] outline-none transition hover:brightness-105",
+                      canPlaySelectedOnTable ? "opacity-35" : "opacity-100",
+                      mustSkip ? "ring-4 ring-[#ffe047]" : "",
+                    ].join(" ")}
+                  >
+                    <SkipForwardIcon className="h-3.5 w-3.5" />
+                    Skip
+                  </motion.button>
+                )}
+              </div>
+
+              {/* Wild Color Picker Overlay RIGHT ON TOP OF TABLE (No ViewHeight Shift) */}
+              <AnimatePresence>
+                {pendingWildCardId && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.94 }}
+                    transition={{ duration: 0.14 }}
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-3xl bg-[#201433]/92 p-4 backdrop-blur-[2px]"
+                  >
+                    <div className="font-display text-sm font-bold tracking-wide text-white">
+                      Pilih Warna Kartu Wild
+                    </div>
+                    <div className="grid w-full max-w-xs grid-cols-2 gap-2">
+                      {UNO_COLORS.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => handlePickWildColor(color)}
+                          className={`font-display cursor-pointer rounded-xl border-2 bg-gradient-to-b py-2.5 text-sm font-bold shadow-md transition hover:brightness-105 active:translate-y-0.5 ${COLOR_META[color].picker} ${color === "yellow" ? "text-[#4a2b00]" : "text-white"}`}
+                        >
+                          {COLOR_META[color].label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPendingWildCardId(null)}
+                      className="cursor-pointer text-xs font-extrabold text-white/80 underline hover:text-white"
+                    >
+                      Batal
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {rightOpponents.length > 0 && (
+              <div className="flex shrink-0 flex-col justify-around gap-2 py-1">
+                {rightOpponents.map((pid) => renderOpponentSeat(pid))}
+              </div>
             )}
           </div>
-
-          {/* Wild Color Picker Overlay RIGHT ON TOP OF TABLE (No ViewHeight Shift) */}
-          <AnimatePresence>
-            {pendingWildCardId && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.94 }}
-                transition={{ duration: 0.14 }}
-                onClick={(e) => e.stopPropagation()}
-                className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-3xl bg-[#201433]/92 p-4 backdrop-blur-[2px]"
-              >
-                <div className="font-display text-sm font-bold tracking-wide text-white">
-                  Pilih Warna Kartu Wild
-                </div>
-                <div className="grid w-full max-w-xs grid-cols-2 gap-2">
-                  {UNO_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      onClick={() => handlePickWildColor(color)}
-                      className={`font-display cursor-pointer rounded-xl border-2 bg-gradient-to-b py-2.5 text-sm font-bold shadow-md transition hover:brightness-105 active:translate-y-0.5 ${COLOR_META[color].picker} ${color === "yellow" ? "text-[#4a2b00]" : "text-white"}`}
-                    >
-                      {COLOR_META[color].label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPendingWildCardId(null)}
-                  className="cursor-pointer text-xs font-extrabold text-white/80 underline hover:text-white"
-                >
-                  Batal
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
 
-        {/* My Hand: Progressive Overlap + Dark Unplayable Colors + Dashed Turn Outline */}
+        {/* My Hand: Progressive Overlap + Dark Unplayable Colors + Turn Glow */}
         <div
           className={[
-            "mb-4 rounded-2xl border-2 p-2.5 transition",
+            "relative mb-4 rounded-2xl border-2 p-2.5 transition duration-200",
             showHandTurnOutline
-              ? "border-transparent bg-[#f6ecd0] outline-3 outline-dashed -outline-offset-3 outline-[#e0326a]"
+              ? "z-10 scale-105 border-[#e0326a] bg-[#f6ecd0] ring-4 ring-[#e0326a]/45 shadow-[0_0_24px_rgba(224,50,106,0.45)]"
               : "border-[#d8cfa3] bg-[#ebe4be]",
           ].join(" ")}
         >
           <div className="relative z-0 mb-1 flex items-center justify-between text-[11px] font-extrabold text-[#6e6049]">
-            <span>Kartu di Tanganmu ({view.me.hand.length})</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span>Kartu di Tanganmu ({view.me.hand.length})</span>
+              {mePlayer?.unoDeclared && mePlayer.cardCount === 1 && (
+                <span className="font-display rounded-full border border-[#e0326a] bg-[#ffe047] px-1.5 py-0.2 text-[10px] font-bold text-[#5c1632]">
+                  UNO!
+                </span>
+              )}
+            </span>
             <span className={view.me.isMyTurn ? "text-[#c72258]" : "text-[#8a7d63]"}>
               {view.me.isMyTurn
                 ? `${view.me.playableCardIds.length} bisa dimainkan`
@@ -1008,6 +1146,12 @@ export function UnoBoard({
               );
             })}
           </div>
+          {!view.me.isMyTurn && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 rounded-[14px] bg-white/50"
+            />
+          )}
         </div>
 
         {/* Activity Log */}

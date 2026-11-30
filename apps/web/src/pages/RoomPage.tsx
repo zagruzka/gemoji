@@ -716,12 +716,12 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               </p>
             </div>
             <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#6540bb]">3. Skill Trap (1–3x / Ronde · 1 Putaran)</div>
+              <div className="font-display text-base text-[#6540bb]">3. Skill Trap (1–3x / Ronde · 3 Giliran)</div>
               <p>
                 Gunakan giliranmu untuk mengecoh lawan: di <strong>Mode Hidden</strong> huruf
                 pilihan tampil Hijau meski salah; di <strong>Mode Reveal</strong> pasang 1 huruf
-                palsu di slot kosong (otomatis hilang jika huruf aslinya ditebak). Setelah 1
-                putaran berakhir, log akan membongkar trap dan mengembalikan warna aslinya!
+                palsu di slot kosong (otomatis hilang jika huruf aslinya ditebak). Setelah 3
+                giliran berakhir, log akan membongkar trap dan mengembalikan warna aslinya!
               </p>
             </div>
           </div>

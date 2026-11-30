@@ -26,7 +26,7 @@ export const unoGameModule: GameModule<UnoState, UnoAction, UnoConfig, UnoPlayer
     description:
       "Adu cepat menghabiskan kartu dengan kombinasi warna, aksi Skip dan Reverse, tumpuk +2/+4, serta teriak UNO!",
     minPlayers: 2,
-    maxPlayers: 10,
+    maxPlayers: 8,
     status: "available",
   },
   defaultConfig: UnoConfigSchema.parse({}),

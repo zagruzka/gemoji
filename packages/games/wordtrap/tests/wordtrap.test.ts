@@ -68,7 +68,7 @@ describe("wordtrap game engine", () => {
     expect(view2.keyboard["Z"]).toBe("wrong");
   });
 
-  test("Mode Hidden + Skill Trap: wrong trap letter appears Green for 1 full rotation, then logs and turns Red", () => {
+  test("Mode Hidden + Skill Trap: wrong trap letter appears Green for 3 turns, then logs and turns Red", () => {
     const players = makePlayers(3);
     const config = wordtrapGameModule.parseConfig({
       mode: "hidden",
@@ -84,7 +84,7 @@ describe("wordtrap game engine", () => {
 
     const [pA, pB, pC] = state.turnOrder as [string, string, string];
 
-    // pA uses Trap on 'Z' (NOT in PELANGI!)
+    // pA uses Trap on 'Z' (NOT in PELANGI!) -> 3 turns remaining
     state = wordtrapGameModule.reduce(
       state,
       pA,
@@ -98,12 +98,13 @@ describe("wordtrap game engine", () => {
     expect(viewB.slots.every((s) => s === null)).toBe(true);
     expect(viewB.me.myActiveTrap).toBeNull();
 
-    // pA sees their own active trap privately
+    // pA sees their own active trap privately with 3 turns remaining
     const viewA = wordtrapGameModule.getPlayerView(state, pA);
     expect(viewA.me.myActiveTrap?.letter).toBe("Z");
+    expect(viewA.me.myActiveTrap?.turnsRemaining).toBe(3);
     expect(viewA.me.trapUsedInRound).toBe(true);
 
-    // pB takes turn (picks 'P' - genuine hit, still hidden on slots!)
+    // Turn 1 after trap: pB picks 'P' -> 2 turns remaining, 'Z' still Green
     state = wordtrapGameModule.reduce(
       state,
       pB,
@@ -113,25 +114,39 @@ describe("wordtrap game engine", () => {
     const viewC = wordtrapGameModule.getPlayerView(state, pC);
     expect(viewC.keyboard["P"]).toBe("correct");
     expect(viewC.slots.every((s) => s === null)).toBe(true);
-    expect(viewC.keyboard["Z"]).toBe("correct"); // still active during pC's turn!
+    expect(viewC.keyboard["Z"]).toBe("correct");
+    expect(wordtrapGameModule.getPlayerView(state, pA).me.myActiveTrap?.turnsRemaining).toBe(2);
 
-    // pC takes turn (picks 'Q' - miss) -> 1 full rotation finishes, turn returns to pA -> Trap expires!
-    const resC = wordtrapGameModule.reduce(
+    // Turn 2 after trap: pC picks 'Q' -> turn returns to pA, STILL 1 turn remaining ('Z' still Green!)
+    state = wordtrapGameModule.reduce(
       state,
       pC,
       { actionType: "PICK_LETTER", data: { letter: "Q" } },
       4000,
-    );
-    state = resC.state;
+    ).state;
+    const viewA2 = wordtrapGameModule.getPlayerView(state, pA);
+    expect(viewA2.currentTurnPlayerId).toBe(pA);
+    expect(viewA2.keyboard["Z"]).toBe("correct");
+    expect(viewA2.me.myActiveTrap?.turnsRemaining).toBe(1);
+    expect(state.activeTraps.length).toBe(1);
 
-    const viewAfter = wordtrapGameModule.getPlayerView(state, pA);
-    expect(viewAfter.currentTurnPlayerId).toBe(pA);
+    // Turn 3 after trap: pA picks 'E' -> 3 turns finished, Trap expires & reveals!
+    const resA = wordtrapGameModule.reduce(
+      state,
+      pA,
+      { actionType: "PICK_LETTER", data: { letter: "E" } },
+      5000,
+    );
+    state = resA.state;
+
+    const viewAfter = wordtrapGameModule.getPlayerView(state, pB);
+    expect(viewAfter.currentTurnPlayerId).toBe(pB);
     expect(viewAfter.keyboard["Z"]).toBe("wrong"); // Reverted to true color (Red)!
     expect(state.activeTraps.length).toBe(0);
     expect(state.logs.some((l) => l.type === "trap_expired" && l.message.includes('"Z"'))).toBe(
       true,
     );
-    expect(resC.systemMessages?.some((m) => m.content.includes("TRAP"))).toBe(true);
+    expect(resA.systemMessages?.some((m) => m.content.includes("TRAP"))).toBe(true);
   });
 
   test("Mode Reveal + Skill Trap: fake letter on empty slot vanishes immediately if true letter is guessed", () => {

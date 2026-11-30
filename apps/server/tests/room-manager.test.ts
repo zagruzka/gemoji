@@ -386,7 +386,7 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
     expect(manager.updateConfig(room.roomCode, "p2", { gameId: "uno" })).not.toBeNull();
     expect(room.gameId).toBe("undercover");
 
-    // Host mengganti game dari Undercover -> UNO (kapasitas 10, 9 pemain valid)
+    // Host mengganti game dari Undercover -> UNO (kapasitas maks 8, saat ini 9 pemain)
     expect(manager.updateConfig(room.roomCode, "p1", { gameId: "uno" })).toBeNull();
     expect(room.gameId).toBe("uno");
     expect(room.config).toEqual(unoGameModule.defaultConfig);
@@ -396,24 +396,24 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
       ),
     ).toBe(true);
 
-    // Host mulai UNO, tidak bisa ganti game saat PLAYING
+    // Start UNO ditolak karena melebihi batas maksimal 8 pemain
+    const tooManyUnoErr = manager.startGame(room.roomCode, "p1");
+    expect(tooManyUnoErr).not.toBeNull();
+    expect(tooManyUnoErr).toContain("Maksimal 8 pemain");
+
+    // Setelah Host mengeluarkan 1 pemain (menjadi 8), UNO bisa dimulai
+    expect(manager.kickPlayer(room.roomCode, "p1", "p9")).toBeNull();
+    expect(room.players.length).toBe(8);
     expect(manager.startGame(room.roomCode, "p1")).toBeNull();
+    expect(room.status).toBe("PLAYING");
+
+    // Tidak bisa ganti game saat PLAYING
     expect(manager.updateConfig(room.roomCode, "p1", { gameId: "spaceteam" })).not.toBeNull();
 
-    // Kembali ke lobby, lalu ganti ke Spaceteam (maks 8 pemain, saat ini 9 pemain)
+    // Kembali ke lobby, lalu ganti ke Spaceteam (maks 8 pemain) dan langsung bisa mulai
     expect(manager.returnToLobby(room.roomCode, "p1")).toBeNull();
     expect(manager.updateConfig(room.roomCode, "p1", { gameId: "spaceteam" })).toBeNull();
     expect(room.gameId).toBe("spaceteam");
-    expect(room.players.length).toBe(9);
-
-    // Start game ditolak karena melebihi batas maksimal 8 pemain
-    const tooManyErr = manager.startGame(room.roomCode, "p1");
-    expect(tooManyErr).not.toBeNull();
-    expect(tooManyErr).toContain("Maksimal 8 pemain");
-
-    // Setelah Host mengeluarkan 1 pemain (menjadi 8), Spaceteam bisa dimulai
-    expect(manager.kickPlayer(room.roomCode, "p1", "p9")).toBeNull();
-    expect(room.players.length).toBe(8);
     expect(manager.startGame(room.roomCode, "p1")).toBeNull();
     expect(room.status).toBe("PLAYING");
   });
