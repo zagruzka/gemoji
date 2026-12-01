@@ -1,26 +1,28 @@
 import { resolve } from "node:path";
 import { cors } from "@elysiajs/cors";
 import { gameRegistry, type GameMeta } from "@gemoji/game-core";
+import { astronoiseGameModule } from "@gemoji/game-astronoise";
 import { spaceteamGameModule } from "@gemoji/game-spaceteam";
 import { undercoverGameModule } from "@gemoji/game-undercover";
 import { unoGameModule } from "@gemoji/game-uno";
-import { wordtrapGameModule } from "@gemoji/game-wordtrap";
+import { wordspamGameModule } from "@gemoji/game-wordspam";
 import { ClientMessageSchema, type ServerMessage } from "@gemoji/shared";
 import { Elysia, t } from "elysia";
 import { createGuestToken, verifyGuestToken } from "./auth/guest";
-import { seedDefaultWordsIfEmpty, seedWordtrapWordsIfEmpty } from "./db";
+import { seedDefaultWordsIfEmpty, seedRandomWordsIfEmpty } from "./db";
 import { RoomManager, type ClientSocketSink } from "./rooms/manager";
 import { InMemoryRoomStore } from "./rooms/store";
 
 // Register active game modules
 gameRegistry.register(undercoverGameModule);
-gameRegistry.register(wordtrapGameModule);
+gameRegistry.register(wordspamGameModule);
 gameRegistry.register(unoGameModule);
 gameRegistry.register(spaceteamGameModule);
+gameRegistry.register(astronoiseGameModule);
 
 // Ensure SQLite word libraries are seeded on startup
 const wordCount = seedDefaultWordsIfEmpty();
-const wordtrapWordCount = seedWordtrapWordsIfEmpty();
+const randomWordCount = seedRandomWordsIfEmpty();
 
 const roomManager = new RoomManager(new InMemoryRoomStore(), gameRegistry);
 
@@ -125,7 +127,7 @@ const app = new Elysia()
     ok: true,
     runtime: `Bun ${Bun.version}`,
     wordsLoaded: wordCount,
-    wordtrapWordsLoaded: wordtrapWordCount,
+    randomWordsLoaded: randomWordCount,
     games: gameRegistry.listMeta().map((g) => g.id),
   }))
   .get("/api/games", () => ({
@@ -313,7 +315,7 @@ const HOSTNAME = process.env.HOST ?? "0.0.0.0";
 app.listen({ port: PORT, hostname: HOSTNAME });
 
 console.log(
-  `🎮 Gemoji! Server running at http://${HOSTNAME}:${PORT} (${wordCount} pasangan Undercover, ${wordtrapWordCount} kata Wordtrap siap)`,
+  `🎮 Gemoji! Server running at http://${HOSTNAME}:${PORT} (${wordCount} pasangan kata, ${randomWordCount} kata acak siap)`,
 );
 
 export type App = typeof app;

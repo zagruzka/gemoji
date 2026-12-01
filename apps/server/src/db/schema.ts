@@ -8,7 +8,7 @@ export const wordPairs = sqliteTable("word_pairs", {
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
 });
 
-export const wordtrapWords = sqliteTable("wordtrap_words", {
+export const randomWords = sqliteTable("random_words", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   word: text("word").notNull(),
   language: text("language").notNull().default("id"),

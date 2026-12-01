@@ -1,8 +1,8 @@
 /**
- * Koleksi 125 kata tunggal Bahasa Indonesia (5–10 huruf, A–Z murni tanpa spasi)
- * untuk game Wordtrap (juga dipakai sebagai seed default tabel SQLite `wordtrap_words`).
+ * Koleksi umum 200+ kata tunggal Bahasa Indonesia (5 sampai 10 huruf, A-Z murni tanpa spasi).
+ * Dipakai sebagai seed default tabel SQLite `random_words` untuk berbagai game kata acak.
  */
-export const DEFAULT_WORDTRAP_WORDS: readonly string[] = [
+export const DEFAULT_RANDOM_WORDS: readonly string[] = [
   // Makanan & Minuman
   "RENDANG",
   "MARTABAK",

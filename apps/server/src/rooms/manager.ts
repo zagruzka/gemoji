@@ -6,7 +6,7 @@ import type {
   RoomPublicState,
   ServerMessage,
 } from "@gemoji/shared";
-import { getAllWordtrapWordsFromDb, pickLibraryWordPairFromDb } from "../db";
+import { getAllRandomWordsFromDb, pickLibraryWordPairFromDb } from "../db";
 import type { RoomRecord, RoomStore } from "./store";
 
 const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Tanpa 0/O/1/I agar mudah dibaca
@@ -551,7 +551,7 @@ export class RoomManager {
     const state = mod.init(room.players, config, {
       now: Date.now(),
       pickLibraryWordPair: pickLibraryWordPairFromDb,
-      libraryWords: getAllWordtrapWordsFromDb(),
+      libraryWords: getAllRandomWordsFromDb(),
       previousSessionData: room.sessionDataByGame[room.gameId],
     });
 

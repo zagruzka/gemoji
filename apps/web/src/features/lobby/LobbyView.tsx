@@ -1,7 +1,8 @@
+import { AstronoiseConfigSchema } from "@gemoji/game-astronoise";
 import { SpaceteamConfigSchema } from "@gemoji/game-spaceteam";
 import { UndercoverConfigSchema } from "@gemoji/game-undercover";
 import { UnoConfigSchema } from "@gemoji/game-uno";
-import { WordtrapConfigSchema } from "@gemoji/game-wordtrap";
+import { WordspamConfigSchema } from "@gemoji/game-wordspam";
 import type { RoomPublicState } from "@gemoji/shared";
 import {
   AlertTriangleIcon,
@@ -17,10 +18,11 @@ import { useState } from "react";
 import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
 import { GamePickerModal } from "../../games/GamePickerModal";
 import { GAME_UI_CATALOG } from "../../games/registry";
+import { AstronoiseSettings } from "../../games/astronoise/AstronoiseSettings";
 import { SpaceteamSettings } from "../../games/spaceteam/SpaceteamSettings";
 import { UndercoverSettings } from "../../games/undercover/UndercoverSettings";
 import { UnoSettings } from "../../games/uno/UnoSettings";
-import { WordtrapSettings } from "../../games/wordtrap/WordtrapSettings";
+import { WordspamSettings } from "../../games/wordspam/WordspamSettings";
 
 interface LobbyViewProps {
   room: RoomPublicState;
@@ -186,15 +188,21 @@ export function LobbyView({
 
         {/* Game Settings */}
         <div className="mb-2">
-          {room.gameId === "wordtrap" ? (
-            <WordtrapSettings
-              config={WordtrapConfigSchema.parse(room.config ?? {})}
+          {room.gameId === "wordspam" ? (
+            <WordspamSettings
+              config={WordspamConfigSchema.parse(room.config ?? {})}
               isHost={isHost}
               onChange={(patch) => onUpdateConfig(patch)}
             />
           ) : room.gameId === "uno" ? (
             <UnoSettings
               config={UnoConfigSchema.parse(room.config ?? {})}
+              isHost={isHost}
+              onChange={(patch) => onUpdateConfig(patch)}
+            />
+          ) : room.gameId === "astronoise" ? (
+            <AstronoiseSettings
+              config={AstronoiseConfigSchema.parse(room.config ?? {})}
               isHost={isHost}
               onChange={(patch) => onUpdateConfig(patch)}
             />

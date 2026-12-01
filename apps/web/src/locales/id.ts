@@ -17,10 +17,11 @@ export const idLocale = {
       subtitle: "Citizen · Undercover · Mr. Blank",
       description: "Beri clue singkat dan temukan siapa penyusup yang punya kata berbeda!",
     },
-    wordtrap: {
-      name: "Wordtrap",
-      subtitle: "Reveal · Hidden · Skill Trap",
-      description: "Adu tebak kata rahasia A–Z dengan Skill Trap huruf palsu dan rebutan tombol Tebak Kata!",
+    wordspam: {
+      name: "Wordspam",
+      subtitle: "Reveal · Anagram · Spam Tebakan",
+      description:
+        "Adu cepat spam tebakan kata rahasia di mode Reveal atau Anagram. Meniru tebakan lawan kena -3 poin!",
     },
     uno: {
       name: "UNO",

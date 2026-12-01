@@ -1,7 +1,7 @@
-import { seedDefaultWordsIfEmpty, seedWordtrapWordsIfEmpty } from "./index";
+import { seedDefaultWordsIfEmpty, seedRandomWordsIfEmpty } from "./index";
 
 const undercoverCount = seedDefaultWordsIfEmpty();
-const wordtrapCount = seedWordtrapWordsIfEmpty();
+const randomWordCount = seedRandomWordsIfEmpty();
 console.log(
-  `[db:seed] word_pairs ready (${undercoverCount} pasangan kata), wordtrap_words ready (${wordtrapCount} kata).`,
+  `[db:seed] word_pairs ready (${undercoverCount} pasangan kata), random_words ready (${randomWordCount} kata acak).`,
 );

@@ -1,10 +1,11 @@
 import {
   DicesIcon,
   HatGlassesIcon,
-  KeyboardIcon,
   MoonIcon,
   PlayingCardsFanIcon,
+  RadioIcon,
   RocketIcon,
+  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -41,14 +42,14 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     accent: "yellow",
   },
   {
-    id: "wordtrap",
-    name: "Wordtrap",
+    id: "wordspam",
+    name: "Wordspam",
     description:
-      "Tebak kata rahasia dari huruf yang terbuka, rebut kesempatan menjawab, dan kecoh lawan dengan huruf jebakan.",
+      "Adu cepat spam tebakan kata rahasia di mode Reveal atau Anagram. Hati-hati, meniru tebakan lawan kena penalti -3 poin!",
     playStyle: "ffa",
     minPlayers: 2,
-    maxPlayers: 8,
-    icon: KeyboardIcon,
+    maxPlayers: 12,
+    icon: ZapIcon,
     status: "available",
     accent: "cyan",
   },
@@ -63,6 +64,18 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     icon: PlayingCardsFanIcon,
     status: "available",
     accent: "green",
+  },
+  {
+    id: "astronoise",
+    name: "Astronoise",
+    description:
+      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global — koordinasikan suara di tengah keributan antar-skuad!",
+    playStyle: "team",
+    minPlayers: 2,
+    maxPlayers: 8,
+    icon: RadioIcon,
+    status: "available",
+    accent: "cyan",
   },
   {
     id: "spaceteam",

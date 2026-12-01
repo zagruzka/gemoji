@@ -1,7 +1,12 @@
+import type { AstronoisePlayerView } from "@gemoji/game-astronoise";
 import type { SpaceteamPlayerView } from "@gemoji/game-spaceteam";
 import type { UndercoverPlayerView } from "@gemoji/game-undercover";
 import type { UnoPlayerView } from "@gemoji/game-uno";
-import type { WordtrapPlayerView } from "@gemoji/game-wordtrap";
+import {
+  ANAGRAM_SHUFFLE_INTERVAL_MS,
+  REVEAL_INTERVAL_MS,
+  type WordspamPlayerView,
+} from "@gemoji/game-wordspam";
 import type {
   AvatarId,
   ChatChannel,
@@ -44,10 +49,11 @@ import { useCountdown } from "../features/connection/useCountdown";
 import { useGameSocket } from "../features/connection/useGameSocket";
 import { LobbyView } from "../features/lobby/LobbyView";
 import { GAME_UI_CATALOG, saveSelectedGameId } from "../games/registry";
+import { AstronoiseBoard } from "../games/astronoise/AstronoiseBoard";
 import { SpaceteamBoard } from "../games/spaceteam/SpaceteamBoard";
 import { UndercoverBoard } from "../games/undercover/UndercoverBoard";
 import { UnoBoard } from "../games/uno/UnoBoard";
-import { WordtrapBoard } from "../games/wordtrap/WordtrapBoard";
+import { WordspamBoard } from "../games/wordspam/WordspamBoard";
 
 interface RoomPageProps {
   roomCode: string;
@@ -72,7 +78,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   const [chatBubble, setChatBubble] = useState<ChatMessage | null>(null);
   const [roomMissing, setRoomMissing] = useState(false);
   const [wordsLoaded, setWordsLoaded] = useState<number | null>(null);
-  const [wordtrapWordsLoaded, setWordtrapWordsLoaded] = useState<number | null>(null);
+  const [randomWordsLoaded, setRandomWordsLoaded] = useState<number | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
 
@@ -83,7 +89,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   const chatBubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastRoundResultKeyRef = useRef<string | null>(null);
   const lastMrBlankGuessKeyRef = useRef<string | null>(null);
-  const lastWordtrapLogIdRef = useRef<string | null>(null);
   const lastUnoLogIdRef = useRef<string | null>(null);
   const prevRoomPlayersRef = useRef<Map<string, { nickname: string; isConnected: boolean }> | null>(null);
   const prevGameIdRef = useRef<string | null>(null);
@@ -99,27 +104,28 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
       });
   }, [roomCode]);
 
-  // Fetch word library counts when inside Undercover or Wordtrap room
+  // Fetch word library counts when inside Undercover or single-word games
   useEffect(() => {
+    const usesRandomWordsLibrary = room?.gameId === "wordspam";
     if (
-      (room?.gameId !== "undercover" && room?.gameId !== "wordtrap") ||
+      (room?.gameId !== "undercover" && !usesRandomWordsLibrary) ||
       (room.gameId === "undercover" && wordsLoaded !== null) ||
-      (room.gameId === "wordtrap" && wordtrapWordsLoaded !== null)
+      (usesRandomWordsLibrary && randomWordsLoaded !== null)
     ) {
       return;
     }
     fetch("/api/health")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { wordsLoaded?: number; wordtrapWordsLoaded?: number } | null) => {
+      .then((data: { wordsLoaded?: number; randomWordsLoaded?: number } | null) => {
         if (typeof data?.wordsLoaded === "number") {
           setWordsLoaded(data.wordsLoaded);
         }
-        if (typeof data?.wordtrapWordsLoaded === "number") {
-          setWordtrapWordsLoaded(data.wordtrapWordsLoaded);
+        if (typeof data?.randomWordsLoaded === "number") {
+          setRandomWordsLoaded(data.randomWordsLoaded);
         }
       })
       .catch(() => { });
-  }, [room?.gameId, wordsLoaded, wordtrapWordsLoaded]);
+  }, [room?.gameId, wordsLoaded, randomWordsLoaded]);
 
   const handleServerMessage = useCallback((msg: ServerMessage) => {
     switch (msg.type) {
@@ -163,7 +169,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           setGameView(null);
           setPhaseEndsAt(null);
           setAllowedChannels(["lobby"]);
-          lastWordtrapLogIdRef.current = null;
           lastUnoLogIdRef.current = null;
         }
         break;
@@ -174,22 +179,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         setGameView({ gameId, view: msg.payload.view });
         setPhaseEndsAt(msg.payload.phaseEndsAt);
         setAllowedChannels(msg.payload.allowedChatChannels);
-
-        if (gameId === "wordtrap") {
-          const wtView = msg.payload.view as WordtrapPlayerView;
-          const latestLog = wtView.logs[wtView.logs.length - 1];
-          if (latestLog && latestLog.id !== lastWordtrapLogIdRef.current) {
-            lastWordtrapLogIdRef.current = latestLog.id;
-            if (latestLog.type === "trap_expired" || latestLog.type === "trap_busted") {
-              onNotify(latestLog.message, "info");
-            } else if (latestLog.type === "guess_correct") {
-              onNotify(latestLog.message, "success");
-            } else if (latestLog.type === "guess_wrong") {
-              onNotify(latestLog.message, "error");
-            }
-          }
-          break;
-        }
 
         if (gameId === "uno") {
           const unoView = msg.payload.view as UnoPlayerView;
@@ -202,6 +191,10 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               onNotify(latestLog.message, "error");
             }
           }
+          break;
+        }
+
+        if (gameId === "spaceteam" || gameId === "astronoise" || gameId === "wordspam") {
           break;
         }
 
@@ -409,7 +402,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         theme={
           room?.gameId === "uno"
             ? "uno"
-            : room?.gameId === "spaceteam"
+            : room?.gameId === "spaceteam" || room?.gameId === "astronoise"
               ? "space"
               : "arcade"
         }
@@ -436,16 +429,18 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             />
           )}
 
-          {room?.status !== "PLAYING" && room?.gameId === "wordtrap" && (
+          {room?.status !== "PLAYING" && room?.gameId === "wordspam" && (
             <HudPill
               accent="gold"
               icon={<BookOpenIcon className="h-4 w-4" />}
               label="Library"
-              value={wordtrapWordsLoaded !== null ? `${wordtrapWordsLoaded} kata` : "125+ kata"}
+              value={randomWordsLoaded !== null ? `${randomWordsLoaded} kata` : "200+ kata"}
             />
           )}
 
-          {room?.status === "PLAYING" && room?.gameId !== "spaceteam" && (
+          {room?.status === "PLAYING" &&
+            room?.gameId !== "spaceteam" &&
+            room?.gameId !== "astronoise" && (
             <HudPill
               accent={remainingSec !== null && remainingSec <= 10 ? "pink" : "green"}
               icon={<ClockIcon className="h-4 w-4" />}
@@ -581,9 +576,9 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             onOpenRules={() => setShowRulesModal(true)}
             onLeave={handleLeaveRoom}
           />
-        ) : gameView.gameId === "wordtrap" ? (
-          <WordtrapBoard
-            view={gameView.view as WordtrapPlayerView}
+        ) : gameView.gameId === "wordspam" ? (
+          <WordspamBoard
+            view={gameView.view as WordspamPlayerView}
             isHost={isHost}
             remainingSec={remainingSec}
             onlineById={onlineById}
@@ -598,6 +593,17 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             view={gameView.view as UnoPlayerView}
             isHost={isHost}
             remainingSec={remainingSec}
+            onlineById={onlineById}
+            onAction={(actionType, data) =>
+              send({ type: "GAME_ACTION", payload: { actionType, data } })
+            }
+            onPlayAgain={() => send({ type: "ROOM_START_GAME", payload: {} })}
+            onReturnLobby={() => send({ type: "ROOM_RETURN_LOBBY", payload: {} })}
+          />
+        ) : gameView.gameId === "astronoise" ? (
+          <AstronoiseBoard
+            view={gameView.view as AstronoisePlayerView}
+            isHost={isHost}
             onlineById={onlineById}
             onAction={(actionType, data) =>
               send({ type: "GAME_ACTION", payload: { actionType, data } })
@@ -687,47 +693,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         </GamePanel>
       </GameModal>
 
-      {/* Wordtrap How-to-Play Modal */}
-      <GameModal
-        open={showRulesModal && room?.gameId === "wordtrap"}
-        onClose={() => setShowRulesModal(false)}
-      >
-        <GamePanel
-          title="Cara Bermain Wordtrap"
-          ribbonColor="cyan"
-          onClose={() => setShowRulesModal(false)}
-          className="w-full max-w-md"
-        >
-          <div className="space-y-3 overflow-y-auto pr-1 text-sm font-bold text-[#4e3e4d]">
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#1b6d34]">1. Tebak Huruf Bergiliran</div>
-              <p>
-                1 kata rahasia akan dipilih secara acak. Tiap pemain memilih 1 huruf A–Z. <strong>Hijau</strong> jika ada di kata, <strong>Merah</strong> jika
-                tidak ada.
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#c72258]">2. Rebutan Tombol Tebak Kata (30d)</div>
-              <p>
-                Kapan saja di tengah ronde, siapa pun bisa menekan <strong>Tebak Kata</strong>!
-                Permainan langsung berhenti dan kamu punya <strong>30 detik</strong> untuk
-                menjawab. Benar = <strong>+1 poin</strong>; salah/waktu habis = tereliminasi
-                sampai ronde berikutnya!
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#6540bb]">3. Skill Trap (1–3x / Ronde · 3 Giliran)</div>
-              <p>
-                Gunakan giliranmu untuk mengecoh lawan: di <strong>Mode Hidden</strong> huruf
-                pilihan tampil Hijau meski salah; di <strong>Mode Reveal</strong> pasang 1 huruf
-                palsu di slot kosong (otomatis hilang jika huruf aslinya ditebak). Setelah 3
-                giliran berakhir, log akan membongkar trap dan mengembalikan warna aslinya!
-              </p>
-            </div>
-          </div>
-        </GamePanel>
-      </GameModal>
-
       {/* UNO How-to-Play Modal */}
       <GameModal
         open={showRulesModal && room?.gameId === "uno"}
@@ -806,6 +771,93 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                 <strong>-10 HP</strong>. Setiap selesai sektor, pesawat melakukan{" "}
                 <strong>Warp Jump</strong> (+15 HP) dan modul diacak ulang. Selesaikan semua sektor
                 sebelum Hull mencapai 0 HP untuk menang bersama!
+              </p>
+            </div>
+          </div>
+        </GamePanel>
+      </GameModal>
+
+      {/* Wordspam How-to-Play Modal */}
+      <GameModal
+        open={showRulesModal && room?.gameId === "wordspam"}
+        onClose={() => setShowRulesModal(false)}
+      >
+        <GamePanel
+          title="Cara Bermain Wordspam"
+          ribbonColor="cyan"
+          onClose={() => setShowRulesModal(false)}
+          className="w-full max-w-md"
+        >
+          <div className="space-y-3 overflow-y-auto pr-1 text-sm font-bold text-[#4e3e4d]">
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#1b6d34]">1. Spam Tebakan Tanpa Giliran</div>
+              <p>
+                Setiap ronde dipilih 1 kata rahasia acak. Semua pemain langsung berlomba mengetik
+                dan mengirim tebakan sebanyak mungkin sampai ada yang benar!
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#c72258]">2. Dua Mode: Reveal &amp; Anagram</div>
+              <p>
+                Di <strong>Mode Reveal</strong>, 1 huruf terbuka di awal lalu bertambah 1 huruf acak
+                setiap <strong>{REVEAL_INTERVAL_MS / 1000} detik</strong>. Di{" "}
+                <strong>Mode Anagram</strong>, semua huruf langsung terbuka sejak awal dan diacak
+                ulang otomatis oleh sistem setiap{" "}
+                <strong>{ANAGRAM_SHUFFLE_INTERVAL_MS / 1000} detik</strong>.
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#6540bb]">3. Skor +10 &amp; Penalti -3</div>
+              <p>
+                Berhasil menebak kata rahasia mendapat <strong>+10 poin</strong>. Hati-hati,
+                menebak kata yang <strong>sudah ditulis pemain lain</strong> di ronde itu langsung
+                mengurangi <strong>-3 poin</strong>! Pemain pertama yang mencapai target poin
+                (80/100/150) menang.
+              </p>
+            </div>
+          </div>
+        </GamePanel>
+      </GameModal>
+
+      {/* Astronoise How-to-Play Modal */}
+      <GameModal
+        open={showRulesModal && room?.gameId === "astronoise"}
+        onClose={() => setShowRulesModal(false)}
+      >
+        <GamePanel
+          title="Cara Bermain Astronoise"
+          ribbonColor="cyan"
+          onClose={() => setShowRulesModal(false)}
+          className="w-full max-w-md"
+        >
+          <div className="space-y-3 overflow-y-auto pr-1 text-sm font-bold text-[#4e3e4d]">
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#1b6d34]">1. Cari Pasangan Lewat Nama Skuad Unik</div>
+              <p>
+                Pemain dibagi menjadi skuad <strong>1 Instruktor + 1 Aktor</strong> (atau{" "}
+                <strong>1+2</strong> jika ganjil) dengan <strong>nama fantasi unik</strong>{" "}
+                (seperti <em>Zorvath</em> atau <em>Morgulon</em>). Nama rekan disembunyikan—sebutkan
+                nama skuadmu untuk menemukan pasangan! Semua skuad berbagi <strong>1 timer global</strong> (atau{" "}
+                <strong>Mode Latihan ∞</strong> tanpa waktu).
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#c72258]">2. Maze Navigation (-5s)</div>
+              <p>
+                Instruktor melihat tembok &amp; titik finish pada grid polos, sementara Aktor hanya
+                melihat posisi bidaknya. Nabrak tembok memotong <strong>-5 detik</strong>. Pada
+                pengulangan sektor, grid naik jadi <strong>6×6</strong>, seluruh peta berputar{" "}
+                <strong>90° tiap 5 langkah</strong>, hingga <strong>kontrol terbalik</strong>!
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#6540bb]">3. Alien Glyphs (-3s)</div>
+              <p>
+                Aktor mendeskripsikan simbol alien agar Instruktor menemukan kolom yang tepat lalu
+                memandu urutan dari atas ke bawah. Urutan divalidasi sekaligus setelah semua slot
+                terisi; jika salah, timer dipotong <strong>-3 detik</strong> dan urutan di-reset.
+                Pengulangan menambah <strong>4 kolom × 8 simbol</strong>,{" "}
+                <strong>simbol terputar</strong>, dan <strong>tombol teracak</strong>!
               </p>
             </div>
           </div>
