@@ -88,7 +88,7 @@ export const astronoiseGameModule: GameModule<
     id: "astronoise",
     name: "Astronoise",
     description:
-      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global — koordinasikan suara di tengah keributan antar-skuad!",
+      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global, koordinasikan suara di tengah keributan antar-skuad!",
     minPlayers: 2,
     maxPlayers: 8,
     status: "available",

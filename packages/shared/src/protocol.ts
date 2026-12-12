@@ -12,6 +12,13 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({
+    type: z.literal("ROOM_UPDATE_PROFILE"),
+    payload: z.object({
+      nickname: NicknameSchema,
+      avatar: AvatarIdSchema,
+    }),
+  }),
+  z.object({
     type: z.literal("ROOM_UPDATE_CONFIG"),
     payload: z.object({
       gameId: z.string().optional(),

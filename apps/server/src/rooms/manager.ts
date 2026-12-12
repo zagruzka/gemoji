@@ -476,6 +476,62 @@ export class RoomManager {
     });
   }
 
+  updateProfile(
+    roomCode: string,
+    playerId: string,
+    nickname: string,
+    avatar: AvatarId,
+  ): string | null {
+    const room = this.getRoom(roomCode);
+    if (!room) return "Room tidak ditemukan";
+    const player = room.players.find((p) => p.id === playerId);
+    if (!player) return "Kamu tidak terdaftar di room ini";
+
+    const prevNickname = player.nickname;
+    const prevAvatar = player.avatar;
+    if (prevNickname === nickname && prevAvatar === avatar) {
+      return null;
+    }
+
+    player.nickname = nickname;
+    player.avatar = avatar;
+    room.updatedAt = Date.now();
+
+    // Sinkronkan nama & avatar ke gameState aktif jika permainan sedang berjalan/selesai
+    if (room.gameState && typeof room.gameState === "object") {
+      const stateWithPlayers = room.gameState as unknown as {
+        players?: Array<{ id?: string; nickname?: string; avatar?: AvatarId }>;
+      };
+      if (Array.isArray(stateWithPlayers.players)) {
+        for (const gp of stateWithPlayers.players) {
+          if (gp && gp.id === playerId) {
+            gp.nickname = nickname;
+            gp.avatar = avatar;
+          }
+        }
+      }
+    }
+
+    this.broadcastRoomState(room);
+    if (room.gameState) {
+      this.broadcastGameViews(room);
+    }
+
+    if (prevNickname !== nickname) {
+      this.pushChatMessage(room, {
+        id: `sys_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        channel: room.status === "LOBBY" ? "lobby" : "public",
+        senderId: null,
+        senderName: "Sistem",
+        content: `${prevNickname} mengganti nama menjadi ${nickname}.`,
+        timestamp: Date.now(),
+        isSystem: true,
+      });
+    }
+
+    return null;
+  }
+
   updateConfig(
     roomCode: string,
     playerId: string,

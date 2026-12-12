@@ -1,5 +1,4 @@
 import type { AstronoisePlayerView } from "@gemoji/game-astronoise";
-import type { SpaceteamPlayerView } from "@gemoji/game-spaceteam";
 import type { UndercoverPlayerView } from "@gemoji/game-undercover";
 import type { UnoPlayerView } from "@gemoji/game-uno";
 import {
@@ -18,7 +17,6 @@ import {
   ArrowLeftIcon,
   BookOpenIcon,
   ClockIcon,
-  HeartIcon,
   LogOutIcon,
   MessageCircleIcon,
   UsersIcon,
@@ -50,7 +48,6 @@ import { useGameSocket } from "../features/connection/useGameSocket";
 import { LobbyView } from "../features/lobby/LobbyView";
 import { GAME_UI_CATALOG, saveSelectedGameId } from "../games/registry";
 import { AstronoiseBoard } from "../games/astronoise/AstronoiseBoard";
-import { SpaceteamBoard } from "../games/spaceteam/SpaceteamBoard";
 import { UndercoverBoard } from "../games/undercover/UndercoverBoard";
 import { UnoBoard } from "../games/uno/UnoBoard";
 import { WordspamBoard } from "../games/wordspam/WordspamBoard";
@@ -81,6 +78,14 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   const [randomWordsLoaded, setRandomWordsLoaded] = useState<number | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showNetworkInfo, setShowNetworkInfo] = useState(false);
+  const [editNickname, setEditNickname] = useState("");
+  const [editAvatar, setEditAvatar] = useState<AvatarId>("fox");
+
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const networkMenuRef = useRef<HTMLDivElement | null>(null);
 
   const chatOpenRef = useRef(chatOpen);
   chatOpenRef.current = chatOpen;
@@ -150,6 +155,8 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               onNotify(`${p.nickname} sedang offline.`, "error");
             } else if (prevInfo && !prevInfo.isConnected && p.isConnected) {
               onNotify(`${p.nickname} kembali online.`, "success");
+            } else if (prevInfo && prevInfo.nickname !== p.nickname) {
+              onNotify(`${prevInfo.nickname} ganti nama jadi ${p.nickname}.`, "info");
             }
           }
         }
@@ -194,7 +201,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           break;
         }
 
-        if (gameId === "spaceteam" || gameId === "astronoise" || gameId === "wordspam") {
+        if (gameId === "astronoise" || gameId === "wordspam") {
           break;
         }
 
@@ -283,21 +290,35 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
     }
   }, [onExitHome, onNotify]);
 
-  const { status: wsStatus, send } = useGameSocket(handleServerMessage);
+  const { status: wsStatus, latencyMs, send, pingNow } = useGameSocket(handleServerMessage);
+
+  // Tutup popover status jaringan saat klik di luar
+  useEffect(() => {
+    if (!showNetworkInfo) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (networkMenuRef.current && !networkMenuRef.current.contains(e.target as Node)) {
+        setShowNetworkInfo(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, [showNetworkInfo]);
 
   // Auto-join (and auto-rejoin on reconnect) whenever WS is connected + profile exists
+  const hasProfile = Boolean(profile);
   useEffect(() => {
-    if (wsStatus === "connected" && profile && !roomMissing) {
+    const activeProfile = profileRef.current;
+    if (wsStatus === "connected" && hasProfile && activeProfile && !roomMissing) {
       send({
         type: "ROOM_JOIN",
         payload: {
           roomCode,
-          nickname: profile.nickname,
-          avatar: profile.avatar,
+          nickname: activeProfile.nickname,
+          avatar: activeProfile.avatar,
         },
       });
     }
-  }, [wsStatus, profile, roomCode, roomMissing, send]);
+  }, [wsStatus, hasProfile, roomCode, roomMissing, send]);
 
   const remainingSec = useCountdown(phaseEndsAt);
 
@@ -310,6 +331,37 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
     const nextProfile: GuestProfile = { nickname: clean, avatar: draftAvatar };
     saveGuestProfile(nextProfile);
     setProfile(nextProfile);
+  };
+
+  const handleOpenProfileModal = () => {
+    const meInRoom = room?.players.find((p) => p.id === myPlayerId);
+    setEditNickname(meInRoom?.nickname ?? profile?.nickname ?? "");
+    setEditAvatar(meInRoom?.avatar ?? profile?.avatar ?? "fox");
+    setShowProfileModal(true);
+  };
+
+  const handleSaveProfile = () => {
+    const clean = editNickname.trim();
+    if (clean.length < 2) {
+      onNotify("Nickname minimal 2 karakter ya!", "error");
+      return;
+    }
+    if (clean.length > 16) {
+      onNotify("Nickname maksimal 16 karakter.", "error");
+      return;
+    }
+    const nextProfile: GuestProfile = { nickname: clean, avatar: editAvatar };
+    saveGuestProfile(nextProfile);
+    setProfile(nextProfile);
+    send({
+      type: "ROOM_UPDATE_PROFILE",
+      payload: {
+        nickname: clean,
+        avatar: editAvatar,
+      },
+    });
+    setShowProfileModal(false);
+    onNotify("Profil berhasil diperbarui!", "success");
   };
 
   useEffect(() => {
@@ -402,7 +454,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         theme={
           room?.gameId === "uno"
             ? "uno"
-            : room?.gameId === "spaceteam" || room?.gameId === "astronoise"
+            : room?.gameId === "astronoise"
               ? "space"
               : "arcade"
         }
@@ -425,7 +477,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               accent="gold"
               icon={<BookOpenIcon className="h-4 w-4" />}
               label="Library"
-              value={wordsLoaded !== null ? `${wordsLoaded} kata` : "110 kata"}
+              value={wordsLoaded !== null ? `${wordsLoaded} kata` : "1000 kata"}
             />
           )}
 
@@ -438,9 +490,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             />
           )}
 
-          {room?.status === "PLAYING" &&
-            room?.gameId !== "spaceteam" &&
-            room?.gameId !== "astronoise" && (
+          {room?.status === "PLAYING" && room?.gameId !== "astronoise" && (
             <HudPill
               accent={remainingSec !== null && remainingSec <= 10 ? "pink" : "green"}
               icon={<ClockIcon className="h-4 w-4" />}
@@ -448,26 +498,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               value={remainingSec === null ? "∞" : `${remainingSec}d`}
             />
           )}
-
-          {room?.status === "PLAYING" &&
-            gameView?.gameId === "spaceteam" &&
-            (() => {
-              const spaceView = gameView.view as SpaceteamPlayerView;
-              return (
-                <HudPill
-                  accent={
-                    spaceView.hullHp <= 25
-                      ? "pink"
-                      : spaceView.hullHp <= 50
-                        ? "gold"
-                        : "green"
-                  }
-                  icon={<HeartIcon className="h-4 w-4 fill-current" />}
-                  label="Hull"
-                  value={`${spaceView.hullHp} HP`}
-                />
-              );
-            })()}
         </div>
 
         <div className="relative flex items-center gap-2">
@@ -481,22 +511,146 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             </IconButton>
           )}
 
-          <IconButton
-            tone={wsStatus === "connected" ? "green" : "red"}
-            title={wsStatus === "connected" ? "Terhubung" : "Menyambung ulang..."}
-          >
-            {wsStatus === "connected" ? (
-              <WifiIcon className="h-5 w-5" />
-            ) : (
-              <WifiOffIcon className="h-5 w-5" />
-            )}
-          </IconButton>
+          <div ref={networkMenuRef} className="relative">
+            <IconButton
+              tone={
+                wsStatus === "connected"
+                  ? "green"
+                  : wsStatus === "connecting"
+                    ? "gold"
+                    : "red"
+              }
+              title={
+                wsStatus === "connected"
+                  ? "Status Jaringan: Terhubung"
+                  : wsStatus === "connecting"
+                    ? "Status Jaringan: Menyambungkan..."
+                    : "Status Jaringan: Terputus"
+              }
+              onClick={() => {
+                setShowNetworkInfo((prev) => {
+                  const next = !prev;
+                  if (next) pingNow();
+                  return next;
+                });
+              }}
+            >
+              {wsStatus === "connected" ? (
+                <WifiIcon className="h-5 w-5" />
+              ) : (
+                <WifiOffIcon className="h-5 w-5" />
+              )}
+            </IconButton>
+
+            {/* Network Status Popover */}
+            <AnimatePresence>
+              {showNetworkInfo && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.94, transition: { duration: 0.14 } }}
+                  transition={{ type: "spring", stiffness: 460, damping: 26 }}
+                  className="absolute right-0 top-14 z-40 w-60 max-w-[78vw] rounded-2xl border-[3px] border-[#c8bf94] bg-[#fffef4] p-3 text-left shadow-[0_6px_0_rgba(120,107,81,0.28),0_12px_20px_rgba(32,12,24,0.22)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-2 right-3.5 h-3.5 w-3.5 rotate-45 border-l-[3px] border-t-[3px] border-[#c8bf94] bg-[#fffef4]"
+                  />
+                  <div className="relative z-10 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-xs font-bold uppercase tracking-wide text-[#5c1632]">
+                        Status Jaringan
+                      </span>
+                      <span
+                        className={[
+                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold",
+                          wsStatus === "connected"
+                            ? "bg-[#dff9d8] text-[#14532d]"
+                            : wsStatus === "connecting"
+                              ? "bg-[#fff3bf] text-[#8a5300]"
+                              : "bg-[#ffe0eb] text-[#9e1744]",
+                        ].join(" ")}
+                      >
+                        <span
+                          className={[
+                            "h-1.5 w-1.5 rounded-full",
+                            wsStatus === "connected"
+                              ? "bg-[#249a3f]"
+                              : wsStatus === "connecting"
+                                ? "bg-[#e69500]"
+                                : "bg-[#e0326a]",
+                          ].join(" ")}
+                        />
+                        {wsStatus === "connected"
+                          ? "Terhubung"
+                          : wsStatus === "connecting"
+                            ? "Menyambung..."
+                            : "Terputus"}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 rounded-xl border border-[#e3dbb5] bg-[#f8f3da] px-2.5 py-2 text-[11px] font-bold text-[#5c4e3d]">
+                      <div className="flex items-center justify-between">
+                        <span>Ping Server</span>
+                        <span
+                          className={
+                            wsStatus !== "connected"
+                              ? "text-[#9e1744]"
+                              : latencyMs === null
+                                ? "text-[#786b51]"
+                                : latencyMs <= 80
+                                  ? "text-[#146627]"
+                                  : latencyMs <= 180
+                                    ? "text-[#9a5c00]"
+                                    : "text-[#c72258]"
+                          }
+                        >
+                          {wsStatus !== "connected"
+                            ? "-"
+                            : latencyMs === null
+                              ? "Mengukur..."
+                              : `${latencyMs} ms (${
+                                  latencyMs <= 80
+                                    ? "Stabil"
+                                    : latencyMs <= 180
+                                      ? "Cukup"
+                                      : "Lambat"
+                                })`}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Internet Perangkat</span>
+                        <span
+                          className={
+                            typeof navigator !== "undefined" && navigator.onLine === false
+                              ? "text-[#c72258]"
+                              : "text-[#146627]"
+                          }
+                        >
+                          {typeof navigator !== "undefined" && navigator.onLine === false
+                            ? "Offline"
+                            : "Online"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Koneksi</span>
+                        <span className="text-[#3d2940]">
+                          {window.location.protocol === "https:" ? "WSS (Aman)" : "WS"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <IconButton
             tone="pink"
             badge={unreadCount}
             title="Buka Obrolan Room"
             onClick={() => {
+              setShowNetworkInfo(false);
               setChatOpen(true);
               setUnreadCount(0);
               setChatBubble(null);
@@ -566,6 +720,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             onChangeGame={(gameId) =>
               send({ type: "ROOM_UPDATE_CONFIG", payload: { gameId } })
             }
+            onEditProfile={handleOpenProfileModal}
             onUpdateConfig={(patch: Record<string, unknown>) =>
               send({ type: "ROOM_UPDATE_CONFIG", payload: { config: patch } })
             }
@@ -603,17 +758,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         ) : gameView.gameId === "astronoise" ? (
           <AstronoiseBoard
             view={gameView.view as AstronoisePlayerView}
-            isHost={isHost}
-            onlineById={onlineById}
-            onAction={(actionType, data) =>
-              send({ type: "GAME_ACTION", payload: { actionType, data } })
-            }
-            onPlayAgain={() => send({ type: "ROOM_START_GAME", payload: {} })}
-            onReturnLobby={() => send({ type: "ROOM_RETURN_LOBBY", payload: {} })}
-          />
-        ) : gameView.gameId === "spaceteam" ? (
-          <SpaceteamBoard
-            view={gameView.view as SpaceteamPlayerView}
             isHost={isHost}
             onlineById={onlineById}
             onAction={(actionType, data) =>
@@ -736,47 +880,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         </GamePanel>
       </GameModal>
 
-      {/* Spaceteam How-to-Play Modal */}
-      <GameModal
-        open={showRulesModal && room?.gameId === "spaceteam"}
-        onClose={() => setShowRulesModal(false)}
-      >
-        <GamePanel
-          title="Cara Bermain Spaceteam"
-          ribbonColor="pink"
-          onClose={() => setShowRulesModal(false)}
-          className="w-full max-w-md"
-        >
-          <div className="space-y-3 overflow-y-auto pr-1 text-sm font-bold text-[#4e3e4d]">
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#1b6d34]">1. 3 Panel &amp; Komunikasi Suara</div>
-              <p>
-                Layar terbagi 3: <strong>Instruksi</strong> (atas), <strong>Status Panel</strong>{" "}
-                (tengah), dan <strong>Modul Kontrol</strong> (bawah). Perintah di layarmu ditujukan
-                untuk modul milik temanmu, jadi bacakan dengan jelas lewat suara!
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#c72258]">2. Sektor 1–2 Langsung, Sektor 3+ Bersyarat</div>
-              <p>
-                Di Sektor 1–2 perintah bersifat langsung. Mulai Sektor 3, muncul perintah bersyarat{" "}
-                <strong>JIKA / SELAIN ITU</strong> yang bergantung pada indikator Status Panel di
-                layar rekan tim. Semua modul wajib ditekan <strong>OK</strong> untuk konfirmasi.
-              </p>
-            </div>
-            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="font-display text-base text-[#6540bb]">3. Jaga Hull HP &amp; Tuntaskan Semua Sektor</div>
-              <p>
-                Salah tekan OK mengurangi <strong>-10 HP</strong> dan waktu habis mengurangi{" "}
-                <strong>-10 HP</strong>. Setiap selesai sektor, pesawat melakukan{" "}
-                <strong>Warp Jump</strong> (+15 HP) dan modul diacak ulang. Selesaikan semua sektor
-                sebelum Hull mencapai 0 HP untuk menang bersama!
-              </p>
-            </div>
-          </div>
-        </GamePanel>
-      </GameModal>
-
       {/* Wordspam How-to-Play Modal */}
       <GameModal
         open={showRulesModal && room?.gameId === "wordspam"}
@@ -859,6 +962,66 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                 Pengulangan menambah <strong>4 kolom × 8 simbol</strong>,{" "}
                 <strong>simbol terputar</strong>, dan <strong>tombol teracak</strong>!
               </p>
+            </div>
+          </div>
+        </GamePanel>
+      </GameModal>
+
+      {/* Edit Profile Modal (Change Nickname & Avatar in Room) */}
+      <GameModal open={showProfileModal} onClose={() => setShowProfileModal(false)}>
+        <GamePanel
+          title="Ubah Profil"
+          ribbonColor="cyan"
+          onClose={() => setShowProfileModal(false)}
+          className="w-full max-w-md"
+        >
+          <div className="space-y-4">
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#ebe4be] p-3.5">
+              <div className="mb-3 flex items-center gap-3">
+                <AvatarBadge avatar={editAvatar} size="lg" />
+                <div className="flex-1">
+                  <label
+                    htmlFor="edit-room-nickname"
+                    className="mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#726449]"
+                  >
+                    Nickname Kamu
+                  </label>
+                  <input
+                    id="edit-room-nickname"
+                    type="text"
+                    maxLength={16}
+                    autoFocus
+                    placeholder="Nama kamu..."
+                    value={editNickname}
+                    onChange={(e) => setEditNickname(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSaveProfile();
+                    }}
+                    className="w-full rounded-xl border-2 border-[#cfc595] bg-[#fffdf0] px-3 py-2 text-base font-extrabold text-[#3d2940] outline-none focus:border-[#17a3db]"
+                  />
+                </div>
+              </div>
+              <AvatarPicker value={editAvatar} onChange={setEditAvatar} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <GameButton
+                variant="white"
+                size="sm"
+                fullWidth
+                onClick={() => setShowProfileModal(false)}
+              >
+                Batal
+              </GameButton>
+              <GameButton
+                variant="yellow"
+                size="sm"
+                fullWidth
+                disabled={editNickname.trim().length < 2}
+                onClick={handleSaveProfile}
+              >
+                Simpan
+              </GameButton>
             </div>
           </div>
         </GamePanel>

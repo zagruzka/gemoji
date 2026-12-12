@@ -1,5 +1,4 @@
 import { AstronoiseConfigSchema } from "@gemoji/game-astronoise";
-import { SpaceteamConfigSchema } from "@gemoji/game-spaceteam";
 import { UndercoverConfigSchema } from "@gemoji/game-undercover";
 import { UnoConfigSchema } from "@gemoji/game-uno";
 import { WordspamConfigSchema } from "@gemoji/game-wordspam";
@@ -11,6 +10,7 @@ import {
   CopyIcon,
   CrownIcon,
   HelpCircleIcon,
+  PencilIcon,
   PlayIcon,
   UserXIcon,
 } from "lucide-react";
@@ -19,7 +19,6 @@ import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
 import { GamePickerModal } from "../../games/GamePickerModal";
 import { GAME_UI_CATALOG } from "../../games/registry";
 import { AstronoiseSettings } from "../../games/astronoise/AstronoiseSettings";
-import { SpaceteamSettings } from "../../games/spaceteam/SpaceteamSettings";
 import { UndercoverSettings } from "../../games/undercover/UndercoverSettings";
 import { UnoSettings } from "../../games/uno/UnoSettings";
 import { WordspamSettings } from "../../games/wordspam/WordspamSettings";
@@ -28,6 +27,7 @@ interface LobbyViewProps {
   room: RoomPublicState;
   myPlayerId: string;
   onChangeGame: (gameId: string) => void;
+  onEditProfile: () => void;
   onUpdateConfig: (patch: Record<string, unknown>) => void;
   onKickPlayer: (targetPlayerId: string) => void;
   onStartGame: () => void;
@@ -39,6 +39,7 @@ export function LobbyView({
   room,
   myPlayerId,
   onChangeGame,
+  onEditProfile,
   onUpdateConfig,
   onKickPlayer,
   onStartGame,
@@ -170,7 +171,16 @@ export function LobbyView({
                     </div>
                   </div>
 
-                  {isHost && !isMe && (
+                  {isMe ? (
+                    <button
+                      type="button"
+                      title="Ganti nama & avatar"
+                      onClick={onEditProfile}
+                      className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#e8cf78] bg-[#fff0b3] text-[#7a4b00] transition hover:bg-[#ffe585]"
+                    >
+                      <PencilIcon className="h-4 w-4" />
+                    </button>
+                  ) : isHost ? (
                     <button
                       type="button"
                       title="Keluarkan pemain"
@@ -179,7 +189,7 @@ export function LobbyView({
                     >
                       <UserXIcon className="h-4 w-4" />
                     </button>
-                  )}
+                  ) : null}
                 </div>
               );
             })}
@@ -203,12 +213,6 @@ export function LobbyView({
           ) : room.gameId === "astronoise" ? (
             <AstronoiseSettings
               config={AstronoiseConfigSchema.parse(room.config ?? {})}
-              isHost={isHost}
-              onChange={(patch) => onUpdateConfig(patch)}
-            />
-          ) : room.gameId === "spaceteam" ? (
-            <SpaceteamSettings
-              config={SpaceteamConfigSchema.parse(room.config ?? {})}
               isHost={isHost}
               onChange={(patch) => onUpdateConfig(patch)}
             />

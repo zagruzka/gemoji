@@ -7,7 +7,9 @@ export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 
 export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
   const [status, setStatus] = useState<ConnectionStatus>("disconnected");
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const lastPingSentAtRef = useRef<number | null>(null);
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
 
@@ -27,12 +29,33 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
         clearTimeout(pongTimeout);
         pongTimeout = null;
       }
+      lastPingSentAtRef.current = null;
+    };
+
+    const sendPing = (ws: WebSocket) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      try {
+        lastPingSentAtRef.current = performance.now();
+        ws.send(JSON.stringify({ type: "PING", payload: {} }));
+        if (pongTimeout) clearTimeout(pongTimeout);
+        pongTimeout = setTimeout(() => {
+          // Server did not respond to PING in time -> force reconnect
+          if (wsRef.current === ws) {
+            setStatus("disconnected");
+            setLatencyMs(null);
+            ws.close();
+          }
+        }, 4000);
+      } catch {
+        ws.close();
+      }
     };
 
     const connect = () => {
       if (!active) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setStatus("disconnected");
+        setLatencyMs(null);
         return;
       }
       setStatus("connecting");
@@ -48,21 +71,9 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
         attempt = 0;
         setStatus("connected");
         clearHeartbeat();
+        sendPing(ws);
         heartbeatTimer = setInterval(() => {
-          if (ws.readyState !== WebSocket.OPEN) return;
-          try {
-            ws.send(JSON.stringify({ type: "PING", payload: {} }));
-            if (pongTimeout) clearTimeout(pongTimeout);
-            pongTimeout = setTimeout(() => {
-              // Server did not respond to PING in time -> force reconnect
-              if (wsRef.current === ws) {
-                setStatus("disconnected");
-                ws.close();
-              }
-            }, 4000);
-          } catch {
-            ws.close();
-          }
+          sendPing(ws);
         }, 5000);
       };
 
@@ -73,6 +84,10 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
             if (pongTimeout) {
               clearTimeout(pongTimeout);
               pongTimeout = null;
+            }
+            if (lastPingSentAtRef.current !== null) {
+              setLatencyMs(Math.max(1, Math.round(performance.now() - lastPingSentAtRef.current)));
+              lastPingSentAtRef.current = null;
             }
             return;
           }
@@ -89,6 +104,7 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
         clearHeartbeat();
         if (!active) return;
         setStatus("disconnected");
+        setLatencyMs(null);
         if (typeof navigator !== "undefined" && navigator.onLine === false) return;
         const delay = Math.min(5000, 600 * Math.pow(1.6, attempt++));
         reconnectTimer = setTimeout(connect, delay);
@@ -102,6 +118,7 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
         reconnectTimer = null;
       }
       setStatus("disconnected");
+      setLatencyMs(null);
       wsRef.current?.close();
     };
 
@@ -141,5 +158,13 @@ export function useGameSocket(onMessage: (msg: ServerMessage) => void) {
     return false;
   }, []);
 
-  return { status, send };
+  const pingNow = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      lastPingSentAtRef.current = performance.now();
+      ws.send(JSON.stringify({ type: "PING", payload: {} }));
+    }
+  }, []);
+
+  return { status, latencyMs, send, pingNow };
 }

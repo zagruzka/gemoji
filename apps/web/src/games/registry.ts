@@ -4,7 +4,6 @@ import {
   MoonIcon,
   PlayingCardsFanIcon,
   RadioIcon,
-  RocketIcon,
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -57,7 +56,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "uno",
     name: "UNO",
     description:
-      "Adu cepat menghabiskan kartu dengan kombinasi warna, aksi Skip dan Reverse, tumpuk +2/+4, serta teriak UNO!",
+      "Adu cepat menghabiskan kartu dengan kombinasi warna, aksi Skip dan Reverse, serta tumpuk +2/+4.",
     playStyle: "ffa",
     minPlayers: 2,
     maxPlayers: 8,
@@ -69,25 +68,13 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "astronoise",
     name: "Astronoise",
     description:
-      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global — koordinasikan suara di tengah keributan antar-skuad!",
+      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global, koordinasikan suara di tengah keributan antar-skuad!",
     playStyle: "team",
     minPlayers: 2,
     maxPlayers: 8,
     icon: RadioIcon,
     status: "available",
     accent: "cyan",
-  },
-  {
-    id: "spaceteam",
-    name: "Spaceteam",
-    description:
-      "Kerja sama di tengah kepanikan, tekan tombol sesuai instruksi teman sebelum pesawatmu meledak!",
-    playStyle: "team",
-    minPlayers: 2,
-    maxPlayers: 8,
-    icon: RocketIcon,
-    status: "available",
-    accent: "yellow",
   },
   {
     id: "ludo",

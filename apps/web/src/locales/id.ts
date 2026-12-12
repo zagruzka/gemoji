@@ -28,11 +28,6 @@ export const idLocale = {
       subtitle: "108 Kartu · Stacking +2/+4 · UNO!",
       description: "Habiskan kartu di tanganmu lebih cepat dan jangan lupa teriak UNO!",
     },
-    spaceteam: {
-      name: "Spaceteam",
-      subtitle: "Segera Hadir · Fase 4",
-      description: "Saling berteriak instruksi dan tekan panel kontrol sebelum pesawat meledak!",
-    },
     ludo: {
       name: "Ludo",
       subtitle: "Segera Hadir · Fase 5",

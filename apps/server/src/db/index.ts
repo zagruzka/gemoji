@@ -44,7 +44,7 @@ export const db = drizzle(sqlite, { schema });
 
 export function seedDefaultWordsIfEmpty(): number {
   const existing = sqlite.query("SELECT COUNT(*) as count FROM word_pairs").get() as { count: number };
-  if (existing.count > 0) return existing.count;
+  if (existing.count >= DEFAULT_UNDERCOVER_WORDS.length) return existing.count;
 
   const insert = sqlite.prepare(
     "INSERT OR IGNORE INTO word_pairs (word_a, word_b, language, is_active) VALUES (?, ?, 'id', 1)",

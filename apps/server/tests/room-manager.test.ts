@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { astronoiseGameModule, type AstronoisePlayerView } from "@gemoji/game-astronoise";
 import { GameRegistry } from "@gemoji/game-core";
-import { spaceteamGameModule, type SpaceteamPlayerView } from "@gemoji/game-spaceteam";
 import { undercoverGameModule, type UndercoverPlayerView } from "@gemoji/game-undercover";
 import { unoGameModule, type UnoPlayerView } from "@gemoji/game-uno";
 import { wordspamGameModule, type WordspamPlayerView } from "@gemoji/game-wordspam";
@@ -200,55 +199,6 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
     expect(vAfter.me.hand.length).toBe(8);
   });
 
-  test("Spaceteam room flow: create, configure, start 2-player mission with 6 modules each", () => {
-    const registry = new GameRegistry();
-    registry.register(spaceteamGameModule);
-    const manager = new RoomManager(new InMemoryRoomStore(), registry);
-
-    const room = manager.createRoom("spaceteam");
-    const s1 = createMockSink();
-    const s2 = createMockSink();
-    expect(manager.joinRoom(room.roomCode, "p1", "Kapten", "fox", s1.sink)).toEqual({
-      ok: true,
-      isHost: true,
-    });
-    expect(manager.joinRoom(room.roomCode, "p2", "Teknisi", "cat", s2.sink)).toEqual({
-      ok: true,
-      isHost: false,
-    });
-    expect(
-      manager.updateConfig(room.roomCode, "p1", {
-        config: { difficulty: "normal", totalSectors: 3 },
-      }),
-    ).toBeNull();
-    expect(manager.startGame(room.roomCode, "p1")).toBeNull();
-
-    const getLatestSpace = (sent: ServerMessage[]): SpaceteamPlayerView | undefined => {
-      for (let i = sent.length - 1; i >= 0; i--) {
-        const msg = sent[i];
-        if (msg?.type === "GAME_STATE_VIEW" && msg.payload.gameId === "spaceteam") {
-          return msg.payload.view as SpaceteamPlayerView;
-        }
-      }
-      return undefined;
-    };
-
-    const v1 = getLatestSpace(s1.sent)!;
-    const v2 = getLatestSpace(s2.sent)!;
-    expect(v1.phase).toBe("READY_CHECK");
-    expect(v1.hullHp).toBe(100);
-    expect(v1.totalSectors).toBe(3);
-    expect(v1.me.modules.length).toBe(6);
-    expect(v2.me.modules.length).toBe(6);
-    expect(v1.me.parameter).not.toBeNull();
-
-    // Kedua pemain tekan Ready -> langsung masuk fase countdown SECTOR_PREP
-    expect(manager.handleGameAction(room.roomCode, "p1", { actionType: "PLAYER_READY", data: {} })).toBeNull();
-    expect(getLatestSpace(s1.sent)?.phase).toBe("READY_CHECK");
-    expect(manager.handleGameAction(room.roomCode, "p2", { actionType: "PLAYER_READY", data: {} })).toBeNull();
-    expect(getLatestSpace(s1.sent)?.phase).toBe("SECTOR_PREP");
-  });
-
   test("page refresh within disconnectGraceMs does NOT mark player offline, migrate host, or spam offline/online chat", async () => {
     const registry = new GameRegistry();
     registry.register(undercoverGameModule);
@@ -304,7 +254,7 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
     const registry = new GameRegistry();
     registry.register(undercoverGameModule);
     registry.register(unoGameModule);
-    registry.register(spaceteamGameModule);
+    registry.register(astronoiseGameModule);
     const manager = new RoomManager(new InMemoryRoomStore(), registry);
 
     const room = manager.createRoom("undercover");
@@ -340,12 +290,12 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
     expect(room.status).toBe("PLAYING");
 
     // Tidak bisa ganti game saat PLAYING
-    expect(manager.updateConfig(room.roomCode, "p1", { gameId: "spaceteam" })).not.toBeNull();
+    expect(manager.updateConfig(room.roomCode, "p1", { gameId: "astronoise" })).not.toBeNull();
 
-    // Kembali ke lobby, lalu ganti ke Spaceteam (maks 8 pemain) dan langsung bisa mulai
+    // Kembali ke lobby, lalu ganti ke Astronoise (maks 8 pemain) dan langsung bisa mulai
     expect(manager.returnToLobby(room.roomCode, "p1")).toBeNull();
-    expect(manager.updateConfig(room.roomCode, "p1", { gameId: "spaceteam" })).toBeNull();
-    expect(room.gameId).toBe("spaceteam");
+    expect(manager.updateConfig(room.roomCode, "p1", { gameId: "astronoise" })).toBeNull();
+    expect(room.gameId).toBe("astronoise");
     expect(manager.startGame(room.roomCode, "p1")).toBeNull();
     expect(room.status).toBe("PLAYING");
   });
@@ -468,5 +418,48 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
     const vPrep = getLatestAstro(s1.sent)!;
     expect(vPrep.phase).toBe("SECTOR_PREP");
     expect(vPrep.phaseTransitionEndsAt).not.toBeNull();
+  });
+
+  test("updateProfile updates nickname and avatar in lobby and syncs active gameState while playing", () => {
+    const registry = new GameRegistry();
+    registry.register(unoGameModule);
+    const manager = new RoomManager(new InMemoryRoomStore(), registry);
+
+    const room = manager.createRoom("uno");
+    const s1 = createMockSink();
+    const s2 = createMockSink();
+    expect(manager.joinRoom(room.roomCode, "p1", "Budi", "fox", s1.sink)).toEqual({
+      ok: true,
+      isHost: true,
+    });
+    expect(manager.joinRoom(room.roomCode, "p2", "Ani", "cat", s2.sink)).toEqual({
+      ok: true,
+      isHost: false,
+    });
+
+    // Update profile di Lobby
+    expect(manager.updateProfile(room.roomCode, "p2", "Rina", "owl")).toBeNull();
+    expect(room.players.find((p) => p.id === "p2")?.nickname).toBe("Rina");
+    expect(room.players.find((p) => p.id === "p2")?.avatar).toBe("owl");
+    expect(
+      room.chatHistory.some(
+        (m) => m.isSystem && m.channel === "lobby" && m.content.includes("Ani mengganti nama menjadi Rina"),
+      ),
+    ).toBe(true);
+
+    // Mulai game, lalu ganti profil saat PLAYING -> gameState & GAME_STATE_VIEW ikut tersinkron
+    expect(manager.startGame(room.roomCode, "p1")).toBeNull();
+    expect(manager.updateProfile(room.roomCode, "p1", "BudiPro", "tiger")).toBeNull();
+
+    const latestUno = [...s2.sent]
+      .reverse()
+      .find((m) => m.type === "GAME_STATE_VIEW" && m.payload.gameId === "uno");
+    expect(latestUno).toBeDefined();
+    if (latestUno?.type === "GAME_STATE_VIEW") {
+      const view = latestUno.payload.view as UnoPlayerView;
+      const p1InGame = view.players.find((p) => p.id === "p1");
+      expect(p1InGame?.nickname).toBe("BudiPro");
+      expect(p1InGame?.avatar).toBe("tiger");
+    }
   });
 });

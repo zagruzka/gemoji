@@ -2,7 +2,6 @@ import { resolve } from "node:path";
 import { cors } from "@elysiajs/cors";
 import { gameRegistry, type GameMeta } from "@gemoji/game-core";
 import { astronoiseGameModule } from "@gemoji/game-astronoise";
-import { spaceteamGameModule } from "@gemoji/game-spaceteam";
 import { undercoverGameModule } from "@gemoji/game-undercover";
 import { unoGameModule } from "@gemoji/game-uno";
 import { wordspamGameModule } from "@gemoji/game-wordspam";
@@ -10,6 +9,11 @@ import { ClientMessageSchema, type ServerMessage } from "@gemoji/shared";
 import { Elysia, t } from "elysia";
 import { createGuestToken, verifyGuestToken } from "./auth/guest";
 import { seedDefaultWordsIfEmpty, seedRandomWordsIfEmpty } from "./db";
+import {
+  getRequestProtocol,
+  maybeRedirectToHttps,
+  shouldForceHttps,
+} from "./http/https-redirect";
 import { RoomManager, type ClientSocketSink } from "./rooms/manager";
 import { InMemoryRoomStore } from "./rooms/store";
 
@@ -17,7 +21,6 @@ import { InMemoryRoomStore } from "./rooms/store";
 gameRegistry.register(undercoverGameModule);
 gameRegistry.register(wordspamGameModule);
 gameRegistry.register(unoGameModule);
-gameRegistry.register(spaceteamGameModule);
 gameRegistry.register(astronoiseGameModule);
 
 // Ensure SQLite word libraries are seeded on startup
@@ -121,7 +124,16 @@ async function serveWebAsset(pathname: string): Promise<Response> {
   });
 }
 
+const FORCE_HTTPS = shouldForceHttps();
+
 const app = new Elysia()
+  .onRequest(({ request, set }) => {
+    const redirect = maybeRedirectToHttps(request, { enabled: FORCE_HTTPS });
+    if (redirect) return redirect;
+    if (FORCE_HTTPS && getRequestProtocol(request) === "https") {
+      set.headers["strict-transport-security"] = "max-age=31536000; includeSubDomains";
+    }
+  })
   .use(cors())
   .get("/api/health", () => ({
     ok: true,
@@ -240,6 +252,18 @@ const app = new Elysia()
               isHost: result.isHost,
             },
           } satisfies ServerMessage);
+          break;
+        }
+
+        case "ROOM_UPDATE_PROFILE": {
+          if (!state.roomCode) return sendError("NO_ROOM", "Belum bergabung ke room");
+          const err = roomManager.updateProfile(
+            state.roomCode,
+            state.playerId,
+            msg.payload.nickname,
+            msg.payload.avatar,
+          );
+          if (err) sendError("PROFILE_FAILED", err);
           break;
         }
 
