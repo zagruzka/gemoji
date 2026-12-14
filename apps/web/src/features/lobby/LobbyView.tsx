@@ -158,8 +158,13 @@ export function LobbyView({
                       <div className="flex items-center gap-1 truncate text-sm font-extrabold text-[#3d2940]">
                         <span className="truncate">{p.nickname}</span>
                         {isMe && (
-                          <span className="rounded-md bg-[#ffe0eb] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                          <span className="shrink-0 rounded-md bg-[#ffe0eb] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
                             Kamu
+                          </span>
+                        )}
+                        {!p.isConnected && (
+                          <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                            Offline
                           </span>
                         )}
                       </div>
@@ -273,12 +278,12 @@ export function LobbyView({
                 onClick={onLeave}
                 className="px-2.5 text-sm sm:px-4 sm:text-base"
               >
-                Keluar ke Beranda
+                Keluar Room
               </GameButton>
             </div>
           ) : (
             <GameButton variant="pink" size="sm" fullWidth onClick={onLeave}>
-              Keluar ke Beranda
+              Keluar Room
             </GameButton>
           )}
         </div>

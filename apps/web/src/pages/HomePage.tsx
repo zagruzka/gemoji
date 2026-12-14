@@ -129,22 +129,22 @@ export function HomePage({ onEnterRoom, onNotify }: HomePageProps) {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-between px-2 py-4 sm:py-8">
+    <div className="relative flex min-h-dvh flex-col items-center justify-between px-2 py-2.5 sm:py-5">
       <LowPolyBackground theme="arcade" />
 
       {/* Top HUD Bar */}
-      <header className="flex w-full max-w-xl flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="flex w-full max-w-xl flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <HudPill
             accent={health?.ok ? "green" : "pink"}
-            icon={<SparklesIcon className="size-4" />}
+            icon={<SparklesIcon className="size-3.5" />}
             label="Status"
             value={health?.ok ? idLocale.status.online : idLocale.status.offline}
           />
         </div>
 
         <IconButton tone="gold" title="Tentang Gemoji" onClick={() => setShowAboutModal(true)}>
-          <InfoIcon className="size-5" />
+          <InfoIcon className="size-4" />
         </IconButton>
       </header>
 

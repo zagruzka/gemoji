@@ -17,7 +17,6 @@ import {
   SkullIcon,
   SparklesIcon,
   TrophyIcon,
-  VoteIcon,
 } from "lucide-react";
 import { useState, type MouseEvent, type PointerEvent } from "react";
 import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
@@ -71,19 +70,48 @@ export function UndercoverBoard({
     onContextMenu: (e: MouseEvent) => e.preventDefault(),
   };
 
+  const eliminatedCitizen = view.players.filter(
+    (p) => !p.alive && p.revealedRole === "citizen",
+  ).length;
+  const eliminatedUndercover = view.players.filter(
+    (p) => !p.alive && p.revealedRole === "undercover",
+  ).length;
+  const eliminatedMrBlank = view.players.filter(
+    (p) => !p.alive && p.revealedRole === "mr_blank",
+  ).length;
+
+  const remainingCitizen = Math.max(0, view.roleSummary.citizen - eliminatedCitizen);
+  const remainingUndercover = Math.max(0, view.roleSummary.undercover - eliminatedUndercover);
+  const remainingMrBlank = Math.max(0, view.roleSummary.mrBlank - eliminatedMrBlank);
+
   const roleSummaryStrip = (
     <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
-      <span className="font-display rounded-full border-2 border-[#78d465] bg-[#dff9d8] px-2.5 py-0.5 text-xs font-bold text-[#1a662b]">
-        {view.roleSummary.citizen} Citizen
+      <span
+        className={[
+          "font-display rounded-full border-2 border-[#78d465] bg-[#dff9d8] px-2.5 py-0.5 text-xs font-bold text-[#1a662b]",
+          remainingCitizen === 0 ? "opacity-55 line-through" : "",
+        ].join(" ")}
+      >
+        {remainingCitizen}/{view.roleSummary.citizen} Citizen
       </span>
       {view.roleSummary.undercover > 0 && (
-        <span className="font-display rounded-full border-2 border-[#f26b99] bg-[#ffe0eb] px-2.5 py-0.5 text-xs font-bold text-[#b81d52]">
-          {view.roleSummary.undercover} Undercover
+        <span
+          className={[
+            "font-display rounded-full border-2 border-[#f26b99] bg-[#ffe0eb] px-2.5 py-0.5 text-xs font-bold text-[#b81d52]",
+            remainingUndercover === 0 ? "opacity-55 line-through" : "",
+          ].join(" ")}
+        >
+          {remainingUndercover}/{view.roleSummary.undercover} Undercover
         </span>
       )}
       {view.roleSummary.mrBlank > 0 && (
-        <span className="font-display rounded-full border-2 border-[#a982f5] bg-[#ebe0ff] px-2.5 py-0.5 text-xs font-bold text-[#5828b5]">
-          {view.roleSummary.mrBlank} Mr. Blank
+        <span
+          className={[
+            "font-display rounded-full border-2 border-[#a982f5] bg-[#ebe0ff] px-2.5 py-0.5 text-xs font-bold text-[#5828b5]",
+            remainingMrBlank === 0 ? "opacity-55 line-through" : "",
+          ].join(" ")}
+        >
+          {remainingMrBlank}/{view.roleSummary.mrBlank} Mr. Blank
         </span>
       )}
     </div>
@@ -234,7 +262,7 @@ export function UndercoverBoard({
             type="button"
             {...holdPeekHandlers}
             className={[
-              "mb-5 flex min-h-44 w-full cursor-pointer select-none touch-none flex-col items-center justify-center rounded-3xl border-4 p-5 text-center transition-all duration-150",
+              "mb-5 flex h-52 w-full cursor-pointer select-none touch-none flex-col items-center justify-center rounded-3xl border-4 p-5 text-center transition-colors duration-150",
               peekWord
                 ? "border-[#e0326a] bg-[#fffef4] shadow-[0_8px_0_#e0326a]"
                 : "border-[#6540bb] bg-gradient-to-b from-[#8b5cf6] to-[#6540bb] text-white shadow-[0_8px_0_#43258c]",
@@ -264,7 +292,7 @@ export function UndercoverBoard({
                       Kamu adalah Mr. Blank!
                     </div>
                     <p className="mt-1 text-xs font-bold text-[#6e6049]">
-                      Kamu tidak mendapat kata. Dengarkan clue pemain lain dan berbaurlah!
+                      Kamu tidak mendapat kata.
                     </p>
                   </>
                 ) : (
@@ -277,10 +305,6 @@ export function UndercoverBoard({
                     </div>
                   </>
                 )}
-
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-[#9e8e70]">
-                  <EyeOffIcon className="h-3.5 w-3.5" /> Lepaskan untuk sembunyikan
-                </span>
               </>
             )}
           </button>
@@ -339,13 +363,9 @@ export function UndercoverBoard({
         <GamePanel title={`Ronde ${view.round} · Beri Clue`} ribbonColor="cyan">
           {roleSummaryStrip}
           {/* Quick Peek My Word Bar */}
-          <div className="mb-3 flex items-center justify-between rounded-2xl border-2 border-[#d8cfa3] bg-[#ebe4be] px-3 py-2">
+          <div className="relative mb-3 flex items-center justify-between overflow-hidden rounded-2xl border-2 border-[#d8cfa3] bg-[#ebe4be] px-3 py-2">
             <div className="text-xs font-extrabold text-[#6e6049]">
-              {peekWord
-                ? view.me.knownRole === "mr_blank"
-                  ? "Role: Mr. Blank (Tanpa Kata)"
-                  : `Katamu: "${view.me.word}"`
-                : "Lupa kata rahasiamu?"}
+              Lupa kata rahasiamu?
             </div>
             <button
               type="button"
@@ -355,6 +375,20 @@ export function UndercoverBoard({
               {peekWord ? <EyeOffIcon className="h-3.5 w-3.5" /> : <EyeIcon className="h-3.5 w-3.5" />}
               Tahan Intip
             </button>
+
+            {peekWord && (
+              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-[#fffdf0] px-3 text-center">
+                {view.me.knownRole === "mr_blank" ? (
+                  <span className="font-display text-lg font-bold text-[#5828b5]">
+                    Mr. Blank (Tanpa Kata)
+                  </span>
+                ) : (
+                  <span className="font-display text-xl font-bold text-[#3d2940]">
+                    {view.me.word}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Turn Order Strip */}
@@ -509,68 +543,63 @@ export function UndercoverBoard({
 
           {/* Quick Peek & Speaking Order when playing face-to-face (clueDurationSec = 0) */}
           {isFaceToFace && (
-            <div className="mb-3 space-y-2 rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-extrabold text-[#6e6049]">
-                  {peekWord
-                    ? view.me.knownRole === "mr_blank"
-                      ? "Role: Mr. Blank (Tanpa Kata)"
-                      : `Katamu: "${view.me.word}"`
-                    : "Mode Tatap Muka · Lupa kata rahasiamu?"}
+            <div className="relative mb-3 overflow-hidden rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-[#6e6049]">
+                    Lupa kata rahasiamu?
+                  </div>
+                  <button
+                    type="button"
+                    {...holdPeekHandlers}
+                    className="font-display inline-flex cursor-pointer select-none touch-none items-center gap-1 rounded-xl border border-[#d8cfa3] bg-[#fffdf0] px-2.5 py-1 text-xs font-bold text-[#5c1632]"
+                  >
+                    {peekWord ? <EyeOffIcon className="h-3.5 w-3.5" /> : <EyeIcon className="h-3.5 w-3.5" />}
+                    Intip
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  {...holdPeekHandlers}
-                  className="font-display inline-flex cursor-pointer select-none touch-none items-center gap-1 rounded-xl border border-[#d8cfa3] bg-[#fffdf0] px-2.5 py-1 text-xs font-bold text-[#5c1632]"
-                >
-                  {peekWord ? <EyeOffIcon className="h-3.5 w-3.5" /> : <EyeIcon className="h-3.5 w-3.5" />}
-                  Tahan Intip
-                </button>
+                {view.turnOrder.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 text-[11px] font-extrabold text-[#786b51]">
+                    <span>Urutan bicara:</span>
+                    {view.turnOrder.map((pid) => {
+                      const p = playerById.get(pid);
+                      if (!p) return null;
+                      return (
+                        <span
+                          key={pid}
+                          className="rounded-full bg-[#ebe4be] px-2 py-0.5 text-[#3d2940]"
+                        >
+                          {p.nickname}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              {view.turnOrder.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 text-[11px] font-extrabold text-[#786b51]">
-                  <span>Urutan bicara:</span>
-                  {view.turnOrder.map((pid, idx) => {
-                    const p = playerById.get(pid);
-                    if (!p) return null;
-                    return (
-                      <span
-                        key={pid}
-                        className="rounded-full bg-[#ebe4be] px-2 py-0.5 text-[#3d2940]"
-                      >
-                        {idx + 1}. {p.nickname}
-                      </span>
-                    );
-                  })}
+
+              {peekWord && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center rounded-2xl bg-[#fffdf0] px-4 text-center">
+                  {view.me.knownRole === "mr_blank" ? (
+                    <div className="font-display text-2xl font-bold text-[#5828b5]">
+                      Mr. Blank (Tanpa Kata)
+                    </div>
+                  ) : (
+                    <>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8a7d63]">
+                        Kata Rahasiamu
+                      </div>
+                      <div className="font-display text-2xl font-bold text-[#3d2940]">
+                        {view.me.word}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-          {/* Mode & Timer Banner */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#d8cfa3] bg-[#ebe4be] px-3.5 py-2 text-xs font-extrabold text-[#5c1632]">
-            <span className="inline-flex items-center gap-1">
-              {isOpen ? <EyeIcon className="h-4 w-4" /> : <EyeOffIcon className="h-4 w-4" />}
-              Mode: {isOpen ? "Terbuka" : "Rahasia"}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <VoteIcon className="h-4 w-4" />
-              {view.votedPlayerIds.length}/{alivePlayers.length} sudah vote
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <ClockIcon className="h-4 w-4" />
-              {remainingSec === null ? "Unlimited" : `${remainingSec}d`}
-            </span>
-          </div>
-
-          {!view.me.alive && (
-            <div className="mb-4 rounded-2xl border-2 border-[#c8bf94] bg-[#ebe4be] p-3 text-center text-xs font-extrabold text-[#6e6049]">
-              Kamu sudah tereliminasi. Tonton hasil voting dari kursi penonton.
-            </div>
-          )}
-
           {/* Candidate Cards */}
-          <div className="space-y-2.5">
+          <div className="space-y-1">
             {alivePlayers.map((p) => {
               const isMe = p.id === view.me.id;
               const isSelected = view.me.myVote === p.id;
@@ -590,16 +619,16 @@ export function UndercoverBoard({
                 <button
                   key={p.id}
                   type="button"
-                  disabled={!view.me.alive || isMe}
+                  disabled={!view.me.alive}
                   onClick={() => onAction("CAST_VOTE", { targetPlayerId: p.id })}
                   className={[
-                    "flex w-full flex-col gap-2 rounded-2xl border-3 p-3 text-left transition",
+                    "flex w-full flex-col gap-2 rounded-2xl border-3 p-2 text-left transition",
                     isSelected
                       ? "border-[#e0326a] bg-[#ffe3ec] shadow-[0_4px_0_#e0326a]"
                       : isOffline
                         ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
                         : "border-[#d8cfa3] bg-[#fffdf0] hover:border-[#f0932b]",
-                    !view.me.alive || isMe ? "cursor-default opacity-80" : "cursor-pointer",
+                    !view.me.alive ? "cursor-default opacity-80" : "cursor-pointer",
                   ].join(" ")}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -609,8 +638,13 @@ export function UndercoverBoard({
                         <div className="flex items-center gap-1.5 text-base font-extrabold text-[#3d2940]">
                           <span className="truncate">{p.nickname}</span>
                           {isMe && (
-                            <span className="rounded-md bg-[#ebe4be] px-1.5 py-0.5 text-[10px] text-[#786b51]">
+                            <span className="shrink-0 rounded-md bg-[#ebe4be] px-1.5 py-0.5 text-[10px] text-[#786b51]">
                               Kamu
+                            </span>
+                          )}
+                          {isOffline && (
+                            <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                              Offline
                             </span>
                           )}
                         </div>
@@ -662,7 +696,7 @@ export function UndercoverBoard({
               disabled={!view.me.alive}
               onClick={() => onAction("CAST_VOTE", { targetPlayerId: SKIP_VOTE_TARGET })}
               className={[
-                "flex w-full flex-col gap-2 rounded-2xl border-3 border-dashed p-3 text-left transition",
+                "flex w-full flex-col gap-2 rounded-2xl border-3 border-dashed p-2 text-left transition",
                 isSkipSelected
                   ? "border-[#17a3db] bg-[#e6f9ff] shadow-[0_4px_0_#17a3db]"
                   : "border-[#c8bf94] bg-[#ebe4be] hover:border-[#17a3db] hover:bg-[#f2f9fc]",
@@ -677,9 +711,6 @@ export function UndercoverBoard({
                   <div>
                     <div className="font-display text-base font-bold text-[#1c3554]">
                       Skip Voting
-                    </div>
-                    <div className="text-xs font-bold text-[#5e738c]">
-                      Jangan eliminasi siapa pun di ronde ini
                     </div>
                   </div>
                 </div>
@@ -708,6 +739,67 @@ export function UndercoverBoard({
               )}
             </button>
           </div>
+
+          {/* Eliminated Players Section (Separated at Bottom) */}
+          {(() => {
+            const eliminatedPlayers = view.players.filter((p) => !p.alive);
+            if (eliminatedPlayers.length === 0) return null;
+            return (
+              <div className="mt-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <div className="h-px flex-1 bg-[#cfc595]" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-[#8a7d63]">
+                    <SkullIcon className="h-3.5 w-3.5" />
+                    Tereliminasi ({eliminatedPlayers.length})
+                  </span>
+                  <div className="h-px flex-1 bg-[#cfc595]" />
+                </div>
+
+                <div className="space-y-1.5">
+                  {eliminatedPlayers.map((p) => {
+                    const roleMeta = p.revealedRole ? ROLE_BADGE[p.revealedRole] : null;
+                    const isOffline = onlineById?.[p.id] === false;
+                    return (
+                      <div
+                        key={p.id}
+                        className={[
+                          "flex items-center justify-between gap-2 rounded-2xl border-2 px-2.5 py-2 opacity-70",
+                          isOffline
+                            ? "border-dashed border-[#e0326a] bg-[#fff0f5]"
+                            : "border-[#d8cfa3] bg-[#ebe4be]",
+                        ].join(" ")}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <AvatarBadge avatar={p.avatar} size="sm" dimmed offline={isOffline} />
+                          <div className="flex min-w-0 items-center gap-1.5 text-sm font-extrabold text-[#5c4e3d]">
+                            <span className="truncate">{p.nickname}</span>
+                            {p.id === view.me.id && (
+                              <span className="shrink-0 rounded-md bg-[#dcd3a6] px-1.5 py-0.5 text-[10px] text-[#6e6049]">
+                                Kamu
+                              </span>
+                            )}
+                            {isOffline && (
+                              <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                                Offline
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {roleMeta && (
+                          <span
+                            className={`font-display shrink-0 rounded-full border-2 px-2 py-0.5 text-[11px] font-bold ${roleMeta.cls}`}
+                          >
+                            {roleMeta.label}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </GamePanel>
       </div>
     );
@@ -829,43 +921,64 @@ export function UndercoverBoard({
           </div>
         )}
 
-        {/* All Players Reveal */}
+        {/* All Players Reveal & Scoreboard */}
         <div className="mb-5 space-y-2">
-          {view.players.map((p) => {
-            const roleMeta = p.revealedRole ? ROLE_BADGE[p.revealedRole] : null;
-            const isOffline = onlineById?.[p.id] === false;
-            return (
-              <div
-                key={p.id}
-                className={[
-                  "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
-                  isOffline
-                    ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
-                    : "border-[#d8cfa3] bg-[#fffdf0]",
-                ].join(" ")}
-              >
-                <div className="flex items-center gap-2.5">
-                  <AvatarBadge avatar={p.avatar} size="sm" dimmed={!p.alive} offline={onlineById?.[p.id] === false} />
-                  <div>
-                    <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#3d2940]">
-                      <span>{p.nickname}</span>
-                      {!p.alive && <SkullIcon className="h-3.5 w-3.5 text-[#8a7d63]" />}
-                    </div>
-                    <div className="text-xs font-bold text-[#786b51]">
-                      Kata: <strong>{p.revealedWord ?? "(Kosong)"}</strong>
+          {[...view.players]
+            .sort((a, b) => b.score - a.score || b.roundDelta - a.roundDelta)
+            .map((p, idx) => {
+              const roleMeta = p.revealedRole ? ROLE_BADGE[p.revealedRole] : null;
+              const isOffline = onlineById?.[p.id] === false;
+              return (
+                <div
+                  key={p.id}
+                  className={[
+                    "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
+                    isOffline
+                      ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
+                      : idx === 0 && p.score > 0
+                        ? "border-[#f0932b] bg-[#fff9dc]"
+                        : "border-[#d8cfa3] bg-[#fffdf0]",
+                  ].join(" ")}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="font-display w-5 shrink-0 text-center text-xs font-bold text-[#786b51]">
+                      #{idx + 1}
+                    </span>
+                    <AvatarBadge avatar={p.avatar} size="sm" dimmed={!p.alive} offline={isOffline} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#3d2940]">
+                        <span className="truncate">{p.nickname}</span>
+                        {!p.alive && <SkullIcon className="h-3.5 w-3.5 shrink-0 text-[#8a7d63]" />}
+                        {isOffline && (
+                          <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                            Offline
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex">
+                        {roleMeta && (
+                          <span
+                            className={`font-display rounded-full border px-2 py-0.2 text-[10px] font-bold ${roleMeta.cls}`}
+                          >
+                            {roleMeta.label}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {p.roundDelta > 0 && (
+                      <span className="rounded-full bg-[#dff9d8] px-2 py-0.5 text-[11px] font-extrabold text-[#1c6622]">
+                        +{p.roundDelta}
+                      </span>
+                    )}
+                    <span className="font-display rounded-full border-2 border-[#d8cfa3] bg-[#ebe4be] px-2.5 py-0.5 text-xs font-bold text-[#5c1632]">
+                      {p.score} pts
+                    </span>
+                  </div>
                 </div>
-                {roleMeta && (
-                  <span
-                    className={`font-display rounded-full border-2 px-2.5 py-0.5 text-xs font-bold ${roleMeta.cls}`}
-                  >
-                    {roleMeta.label}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
 
         {/* Post-game actions */}
@@ -873,7 +986,7 @@ export function UndercoverBoard({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <GameButton variant="yellow" size="md" fullWidth onClick={onPlayAgain}>
               <PlayIcon className="h-5 w-5 fill-current" />
-              Main Lagi!
+              Lanjut Ronde {view.matchRound + 1}
             </GameButton>
             <GameButton variant="cyan" size="md" fullWidth onClick={onReturnLobby}>
               <RotateCcwIcon className="h-5 w-5" />
@@ -882,7 +995,7 @@ export function UndercoverBoard({
           </div>
         ) : (
           <div className="rounded-2xl border-2 border-dashed border-[#c8bf94] bg-[#ebe4be] py-3 text-center text-sm font-extrabold text-[#6e6049]">
-            Menunggu Host memulai ronde berikutnya atau kembali ke Lobby...
+            Menunggu Host melanjutkan ke Ronde {view.matchRound + 1} atau kembali ke Lobby...
           </div>
         )}
       </GamePanel>

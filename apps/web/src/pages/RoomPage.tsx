@@ -151,11 +151,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           for (const p of nextPlayers) {
             if (p.id === myPlayerIdRef.current) continue;
             const prevInfo = prevMap.get(p.id);
-            if (prevInfo && prevInfo.isConnected && !p.isConnected) {
-              onNotify(`${p.nickname} sedang offline.`, "error");
-            } else if (prevInfo && !prevInfo.isConnected && p.isConnected) {
-              onNotify(`${p.nickname} kembali online.`, "success");
-            } else if (prevInfo && prevInfo.nickname !== p.nickname) {
+            if (prevInfo && prevInfo.nickname !== p.nickname) {
               onNotify(`${prevInfo.nickname} ganti nama jadi ${p.nickname}.`, "info");
             }
           }
@@ -449,7 +445,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col px-2 py-4 sm:px-4 sm:py-6">
+    <div className="relative flex min-h-dvh flex-col px-2 py-2.5 sm:px-4 sm:py-4">
       <LowPolyBackground
         theme={
           room?.gameId === "uno"
@@ -461,12 +457,12 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
       />
 
       {/* Persistent Top HUD Bar */}
-      <header className="relative mx-auto mb-4 flex w-full max-w-2xl flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="relative mx-auto mb-2.5 flex w-full max-w-2xl flex-wrap items-center justify-between gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {room && room.status !== "PLAYING" && (
             <HudPill
               accent={room.players.length > maxPlayers ? "pink" : "cyan"}
-              icon={<UsersIcon className="h-4 w-4" />}
+              icon={<UsersIcon className="h-3.5 w-3.5" />}
               label="Pemain"
               value={`${room.players.length}/${maxPlayers}`}
             />
@@ -475,7 +471,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           {room?.status !== "PLAYING" && room?.gameId === "undercover" && (
             <HudPill
               accent="gold"
-              icon={<BookOpenIcon className="h-4 w-4" />}
+              icon={<BookOpenIcon className="h-3.5 w-3.5" />}
               label="Library"
               value={wordsLoaded !== null ? `${wordsLoaded} kata` : "1000 kata"}
             />
@@ -484,7 +480,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           {room?.status !== "PLAYING" && room?.gameId === "wordspam" && (
             <HudPill
               accent="gold"
-              icon={<BookOpenIcon className="h-4 w-4" />}
+              icon={<BookOpenIcon className="h-3.5 w-3.5" />}
               label="Library"
               value={randomWordsLoaded !== null ? `${randomWordsLoaded} kata` : "200+ kata"}
             />
@@ -493,21 +489,21 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           {room?.status === "PLAYING" && room?.gameId !== "astronoise" && (
             <HudPill
               accent={remainingSec !== null && remainingSec <= 10 ? "pink" : "green"}
-              icon={<ClockIcon className="h-4 w-4" />}
+              icon={<ClockIcon className="h-3.5 w-3.5" />}
               label="Waktu"
               value={remainingSec === null ? "∞" : `${remainingSec}d`}
             />
           )}
         </div>
 
-        <div className="relative flex items-center gap-2">
+        <div className="relative flex items-center gap-1.5">
           {room && room.status !== "LOBBY" && (
             <IconButton
               tone="red"
               title="Keluar dari Game"
               onClick={() => setShowLeaveModal(true)}
             >
-              <LogOutIcon className="h-5 w-5" />
+              <LogOutIcon className="h-4 w-4" />
             </IconButton>
           )}
 
@@ -536,9 +532,9 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               }}
             >
               {wsStatus === "connected" ? (
-                <WifiIcon className="h-5 w-5" />
+                <WifiIcon className="h-4 w-4" />
               ) : (
-                <WifiOffIcon className="h-5 w-5" />
+                <WifiOffIcon className="h-4 w-4" />
               )}
             </IconButton>
 
@@ -550,11 +546,11 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -6, scale: 0.94, transition: { duration: 0.14 } }}
                   transition={{ type: "spring", stiffness: 460, damping: 26 }}
-                  className="absolute right-0 top-14 z-40 w-60 max-w-[78vw] rounded-2xl border-[3px] border-[#c8bf94] bg-[#fffef4] p-3 text-left shadow-[0_6px_0_rgba(120,107,81,0.28),0_12px_20px_rgba(32,12,24,0.22)]"
+                  className="absolute right-0 top-11 z-40 w-60 max-w-[78vw] rounded-2xl border-[3px] border-[#c8bf94] bg-[#fffef4] p-3 text-left shadow-[0_6px_0_rgba(120,107,81,0.28),0_12px_20px_rgba(32,12,24,0.22)]"
                 >
                   <span
                     aria-hidden="true"
-                    className="absolute -top-2 right-3.5 h-3.5 w-3.5 rotate-45 border-l-[3px] border-t-[3px] border-[#c8bf94] bg-[#fffef4]"
+                    className="absolute -top-2 right-2.5 h-3.5 w-3.5 rotate-45 border-l-[3px] border-t-[3px] border-[#c8bf94] bg-[#fffef4]"
                   />
                   <div className="relative z-10 space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -609,13 +605,12 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                             ? "-"
                             : latencyMs === null
                               ? "Mengukur..."
-                              : `${latencyMs} ms (${
-                                  latencyMs <= 80
-                                    ? "Stabil"
-                                    : latencyMs <= 180
-                                      ? "Cukup"
-                                      : "Lambat"
-                                })`}
+                              : `${latencyMs} ms (${latencyMs <= 80
+                                ? "Stabil"
+                                : latencyMs <= 180
+                                  ? "Cukup"
+                                  : "Lambat"
+                              })`}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -649,6 +644,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             tone="pink"
             badge={unreadCount}
             title="Buka Obrolan Room"
+            className="w-auto px-3"
             onClick={() => {
               setShowNetworkInfo(false);
               setChatOpen(true);
@@ -656,7 +652,10 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               setChatBubble(null);
             }}
           >
-            <MessageCircleIcon className="h-5 w-5" />
+            <span className="flex items-center gap-1">
+              <MessageCircleIcon className="size-4" />
+              <span className="font-display text-xs font-bold leading-none">Chat</span>
+            </span>
           </IconButton>
 
           {/* Floating Incoming Chat Bubble (Top-Right) */}
@@ -674,12 +673,12 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                   setUnreadCount(0);
                   setChatBubble(null);
                 }}
-                className="absolute right-0 top-14 z-40 w-60 max-w-[75vw] cursor-pointer rounded-2xl border-[3px] border-[#e0326a] bg-[#fffef4] px-3 py-2 text-left shadow-[0_6px_0_rgba(199,34,88,0.28),0_12px_20px_rgba(32,12,24,0.24)]"
+                className="absolute right-0 top-11 z-40 w-60 max-w-[75vw] cursor-pointer rounded-2xl border-[3px] border-[#e0326a] bg-[#fffef4] px-3 py-2 text-left shadow-[0_6px_0_rgba(199,34,88,0.28),0_12px_20px_rgba(32,12,24,0.24)]"
               >
                 {/* Speech bubble tail pointing up toward chat icon */}
                 <span
                   aria-hidden="true"
-                  className="absolute -top-2 right-3.5 h-3.5 w-3.5 rotate-45 border-l-[3px] border-t-[3px] border-[#e0326a] bg-[#fffef4]"
+                  className="absolute -top-2 right-5 h-3.5 w-3.5 rotate-45 border-l-[3px] border-t-[3px] border-[#e0326a] bg-[#fffef4]"
                 />
                 <div className="relative z-10">
                   <div className="truncate text-[11px] font-extrabold text-[#c72258]">
@@ -729,7 +728,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             }
             onStartGame={() => send({ type: "ROOM_START_GAME", payload: {} })}
             onOpenRules={() => setShowRulesModal(true)}
-            onLeave={handleLeaveRoom}
+            onLeave={() => setShowLeaveModal(true)}
           />
         ) : gameView.gameId === "wordspam" ? (
           <WordspamBoard
@@ -1027,17 +1026,19 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         </GamePanel>
       </GameModal>
 
-      {/* Confirm Leave Game Modal */}
+      {/* Confirm Leave Room / Game Modal */}
       <GameModal open={showLeaveModal} onClose={() => setShowLeaveModal(false)}>
         <GamePanel
-          title="Keluar dari Game?"
+          title={room?.status === "LOBBY" ? "Keluar dari Room?" : "Keluar dari Game?"}
           ribbonColor="pink"
           onClose={() => setShowLeaveModal(false)}
           className="w-full max-w-sm"
         >
           <div className="space-y-4">
             <p className="text-center text-sm font-extrabold text-[#4e3e4d]">
-              Kamu yakin ingin keluar dari permainan sekarang?
+              {room?.status === "LOBBY"
+                ? "Kamu yakin ingin keluar dari room ini?"
+                : "Kamu yakin ingin keluar dari permainan sekarang?"}
             </p>
 
             <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3 text-center text-xs font-bold leading-relaxed text-[#6e6049]">

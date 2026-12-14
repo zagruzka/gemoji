@@ -15,6 +15,12 @@ import { DEFAULT_UNDERCOVER_WORDS } from "./words";
 
 const MR_BLANK_GUESS_DURATION_MS = 60_000;
 
+const WINNER_TEAM_POINTS: Record<string, number> = {
+  citizen: 2,
+  undercover: 10,
+  mr_blank: 6,
+};
+
 function normalizeWord(word: string): string {
   return word.trim().toLowerCase().replace(/\s+/g, " ");
 }
@@ -26,12 +32,56 @@ function makeLibraryKey(wordA: string, wordB: string): string {
 function parseSessionData(raw: unknown): UndercoverSessionData {
   if (raw && typeof raw === "object") {
     const data = raw as Partial<UndercoverSessionData>;
+    const scores: Record<string, number> = {};
+    if (data.scores && typeof data.scores === "object") {
+      for (const [k, v] of Object.entries(data.scores)) {
+        if (typeof v === "number" && Number.isFinite(v)) {
+          scores[k] = v;
+        }
+      }
+    }
     return {
       usedLibraryKeys: Array.isArray(data.usedLibraryKeys) ? [...data.usedLibraryKeys] : [],
       customPool: Array.isArray(data.customPool) ? [...data.customPool] : [],
+      matchRound:
+        typeof data.matchRound === "number" && data.matchRound >= 0 ? data.matchRound : 0,
+      scores,
     };
   }
-  return { usedLibraryKeys: [], customPool: [] };
+  return { usedLibraryKeys: [], customPool: [], matchRound: 0, scores: {} };
+}
+
+function finalizeGameOver(
+  state: UndercoverState,
+  winner: GameResult,
+  systemContent: string = winner.reason,
+): GameActionResult<UndercoverState> {
+  const pts = WINNER_TEAM_POINTS[winner.winnerTeam] ?? 2;
+  const winnerSet = new Set(winner.winnerPlayerIds);
+  const nextScores = { ...state.sessionData.scores };
+  const roundScoreDelta: Record<string, number> = {};
+
+  for (const p of state.players) {
+    const prev = nextScores[p.id] ?? 0;
+    const earned = winnerSet.has(p.id) ? pts : 0;
+    nextScores[p.id] = prev + earned;
+    roundScoreDelta[p.id] = earned;
+  }
+
+  return {
+    state: {
+      ...state,
+      phase: "GAME_OVER",
+      phaseEndsAt: null,
+      winner,
+      roundScoreDelta,
+      sessionData: {
+        ...state.sessionData,
+        scores: nextScores,
+      },
+    },
+    systemMessages: [{ channel: "public", content: systemContent }],
+  };
 }
 
 function clampRoleCounts(playerCount: number, config: UndercoverConfig) {
@@ -317,15 +367,7 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
 
   const winner = checkWinner(nextState);
   if (winner) {
-    return {
-      state: {
-        ...nextState,
-        phase: "GAME_OVER",
-        phaseEndsAt: null,
-        winner,
-      },
-      systemMessages: [{ channel: "public", content: winner.reason }],
-    };
+    return finalizeGameOver(nextState, winner);
   }
 
   const roleLabel = target.role === "undercover" ? "Undercover" : "Citizen";
@@ -346,7 +388,18 @@ export function initUndercover(
   context: GameInitContext,
 ): UndercoverState {
   const rng = context.rng ?? Math.random;
-  const sessionData = parseSessionData(context.previousSessionData);
+  const prevSession = parseSessionData(context.previousSessionData);
+  const initialScores: Record<string, number> = { ...prevSession.scores };
+  for (const p of players) {
+    if (initialScores[p.id] === undefined) {
+      initialScores[p.id] = 0;
+    }
+  }
+  const sessionData: UndercoverSessionData = {
+    ...prevSession,
+    matchRound: prevSession.matchRound + 1,
+    scores: initialScores,
+  };
 
   const internalPlayers: UndercoverPlayerInternal[] = players.map((p) => ({
     id: p.id,
@@ -378,6 +431,7 @@ export function initUndercover(
       mrBlankGuessPlayerId: null,
       mrBlankLastGuess: null,
       winner: null,
+      roundScoreDelta: {},
       sessionData,
     };
   }
@@ -437,6 +491,7 @@ export function initUndercover(
     mrBlankGuessPlayerId: null,
     mrBlankLastGuess: null,
     winner: null,
+    roundScoreDelta: {},
     sessionData: nextSessionData,
   };
 }
@@ -471,7 +526,6 @@ export function validateUndercoverAction(
       if (state.phase !== "VOTING") return "Bukan fase voting";
       if (!player.alive) return "Pemain yang tereliminasi tidak bisa voting";
       if (action.data.targetPlayerId === SKIP_VOTE_TARGET) return null;
-      if (action.data.targetPlayerId === playerId) return "Tidak bisa memilih diri sendiri";
       const target = state.players.find((p) => p.id === action.data.targetPlayerId && p.alive);
       if (!target) return "Target vote tidak valid atau sudah tereliminasi";
       return null;
@@ -612,7 +666,12 @@ export function reduceUndercover(
     }
 
     case "CAST_VOTE": {
-      const nextVotes = { ...state.votes, [playerId]: action.data.targetPlayerId };
+      const nextVotes = { ...state.votes };
+      if (nextVotes[playerId] === action.data.targetPlayerId) {
+        delete nextVotes[playerId];
+      } else {
+        nextVotes[playerId] = action.data.targetPlayerId;
+      }
       const nextState = { ...state, votes: nextVotes };
       const alivePlayers = state.players.filter((p) => p.alive);
       const allVoted = alivePlayers.every((p) => Boolean(nextVotes[p.id]));
@@ -634,16 +693,13 @@ export function reduceUndercover(
           winnerPlayerIds: [playerId],
           reason: `Mr. Blank berhasil menebak kata Citizen ("${state.citizenWord}") dan langsung menang!`,
         };
-        return {
-          state: {
+        return finalizeGameOver(
+          {
             ...state,
-            phase: "GAME_OVER",
-            phaseEndsAt: null,
             mrBlankLastGuess: action.data.guess,
-            winner,
           },
-          systemMessages: [{ channel: "public", content: winner.reason }],
-        };
+          winner,
+        );
       }
 
       const nextState: UndercoverState = {
@@ -654,17 +710,11 @@ export function reduceUndercover(
 
       const winner = checkWinner(nextState);
       if (winner) {
-        return {
-          state: {
-            ...nextState,
-            phase: "GAME_OVER",
-            phaseEndsAt: null,
-            winner,
-          },
-          systemMessages: [
-            { channel: "public", content: `Tebakan Mr. Blank ("${action.data.guess}") salah! ${winner.reason}` },
-          ],
-        };
+        return finalizeGameOver(
+          nextState,
+          winner,
+          `Tebakan Mr. Blank ("${action.data.guess}") salah! ${winner.reason}`,
+        );
       }
 
       return {
@@ -743,6 +793,7 @@ export function getUndercoverPlayerView(
 
   return {
     phase: state.phase,
+    matchRound: state.sessionData.matchRound,
     round: state.round,
     config: state.config,
     me: {
@@ -760,6 +811,8 @@ export function getUndercoverPlayerView(
       avatar: p.avatar,
       alive: p.alive,
       ready: p.ready,
+      score: state.sessionData.scores[p.id] ?? 0,
+      roundDelta: isGameOver ? (state.roundScoreDelta[p.id] ?? 0) : 0,
       revealedRole: isGameOver || !p.alive ? p.role : null,
       revealedWord: isGameOver ? p.word : null,
     })),

@@ -367,22 +367,31 @@ export function AstronoiseBoard({
                   <div
                     key={p.id}
                     className={[
-                      "flex items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold",
-                      p.isReady
-                        ? "border-[#22c55e] bg-[#f0fdf4] text-[#166534]"
-                        : "border-[#d8cfa3] bg-[#fffdf0] text-[#6e6049]",
+                      "flex items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold",
+                      !online
+                        ? "border-dashed border-[#e0326a] bg-[#fff0f5] text-[#9b1342] opacity-85"
+                        : p.isReady
+                          ? "border-[#22c55e] bg-[#f0fdf4] text-[#166534]"
+                          : "border-[#d8cfa3] bg-[#fffdf0] text-[#6e6049]",
                     ].join(" ")}
                   >
                     <div className="flex min-w-0 items-center gap-1.5">
                       <AvatarBadge avatar={p.avatar} size="sm" offline={!online} />
                       <span className="truncate">{p.nickname}</span>
                     </div>
-                    {p.isReady && (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#22c55e] px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
-                        <CheckIcon className="h-3 w-3 stroke-[3]" />
-                        Siap
-                      </span>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!online && (
+                        <span className="rounded-full bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                          Offline
+                        </span>
+                      )}
+                      {p.isReady && (
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#22c55e] px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                          <CheckIcon className="h-3 w-3 stroke-[3]" />
+                          Siap
+                        </span>
+                      )}
+                    </div>
                   </div>
                 );
               })}

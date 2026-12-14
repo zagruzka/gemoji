@@ -236,4 +236,110 @@ describe("undercover game engine", () => {
     expect(state.lastElimination?.reason).toBe("skipped");
     expect(state.players.every((p) => p.alive)).toBe(true);
   });
+
+  test("allows self-voting and toggles vote ON/OFF when clicking the same target", () => {
+    const players = makePlayers(4);
+    const config = undercoverGameModule.parseConfig({
+      wordMode: "library",
+      undercoverCount: 1,
+      mrBlankCount: 0,
+      clueDurationSec: 0,
+      voteDuration: 0,
+      voteMode: "open",
+    });
+
+    let state = undercoverGameModule.init(players, config, {
+      now: 1000,
+      rng: createSeededRng(33),
+    });
+    for (const p of players) {
+      state = undercoverGameModule.reduce(state, p.id, { actionType: "MARK_READY", data: {} }, 2000).state;
+    }
+
+    // Self-vote is allowed
+    expect(
+      undercoverGameModule.validateAction(state, "p1", {
+        actionType: "CAST_VOTE",
+        data: { targetPlayerId: "p1" },
+      }),
+    ).toBeNull();
+
+    // Vote ON
+    state = undercoverGameModule.reduce(
+      state,
+      "p1",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p1" } },
+      3000,
+    ).state;
+    expect(state.votes.p1).toBe("p1");
+
+    // Clicking same target again toggles vote OFF
+    state = undercoverGameModule.reduce(
+      state,
+      "p1",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p1" } },
+      3100,
+    ).state;
+    expect(state.votes.p1).toBeUndefined();
+  });
+
+  test("tracks cumulative scores across match rounds (Ronde 1 -> Ronde 2)", () => {
+    const players = makePlayers(4);
+    const config = undercoverGameModule.parseConfig({
+      wordMode: "library",
+      undercoverCount: 1,
+      mrBlankCount: 0,
+      clueDurationSec: 0,
+      voteDuration: 0,
+      voteMode: "open",
+    });
+
+    // Match Round 1: eliminate the undercover -> citizens earn +2 each
+    let r1 = undercoverGameModule.init(players, config, {
+      now: 1000,
+      rng: createSeededRng(41),
+    });
+    expect(r1.sessionData.matchRound).toBe(1);
+
+    for (const p of players) {
+      r1 = undercoverGameModule.reduce(r1, p.id, { actionType: "MARK_READY", data: {} }, 2000).state;
+    }
+
+    const undercover = r1.players.find((p) => p.role === "undercover")!;
+    for (const p of players) {
+      r1 = undercoverGameModule.reduce(
+        r1,
+        p.id,
+        { actionType: "CAST_VOTE", data: { targetPlayerId: undercover.id } },
+        3000,
+      ).state;
+    }
+
+    expect(r1.phase).toBe("GAME_OVER");
+    expect(r1.winner?.winnerTeam).toBe("citizen");
+    const r1View = undercoverGameModule.getPlayerView(r1, "p1");
+    expect(r1View.matchRound).toBe(1);
+    for (const p of r1View.players) {
+      if (p.id === undercover.id) {
+        expect(p.score).toBe(0);
+        expect(p.roundDelta).toBe(0);
+      } else {
+        expect(p.score).toBe(2);
+        expect(p.roundDelta).toBe(2);
+      }
+    }
+
+    // Match Round 2 carries over scores and increments matchRound to 2
+    const r2 = undercoverGameModule.init(players, config, {
+      now: 10_000,
+      rng: createSeededRng(42),
+      previousSessionData: r1.sessionData,
+    });
+    const r2View = undercoverGameModule.getPlayerView(r2, "p1");
+    expect(r2View.matchRound).toBe(2);
+    expect(r2View.players.find((p) => p.id === undercover.id)?.score).toBe(0);
+    expect(r2View.players.filter((p) => p.id !== undercover.id).every((p) => p.score === 2)).toBe(
+      true,
+    );
+  });
 });

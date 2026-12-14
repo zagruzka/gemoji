@@ -669,6 +669,11 @@ export function UnoBoard({
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
                     <span className="text-sm font-extrabold text-[#3d2940]">{p.nickname}</span>
+                    {isOffline && (
+                      <span className="rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                        Offline
+                      </span>
+                    )}
                   </div>
                   <span className="font-display rounded-full border-2 border-[#d8cfa3] bg-[#ebe4be] px-3 py-0.5 text-xs font-bold text-[#5c1632]">
                     {p.cardCount === 0 ? "0 Kartu · Juara!" : `Sisa ${p.cardCount} kartu`}
@@ -790,6 +795,11 @@ export function UnoBoard({
         <span className="w-full truncate text-[10px] font-extrabold leading-tight sm:text-[11px]">
           {p.nickname}
         </span>
+        {isOffline && (
+          <span className="mt-0.5 rounded-full bg-[#ffd4e2] px-1.5 py-0.2 text-[8px] font-extrabold uppercase text-[#b82052]">
+            Offline
+          </span>
+        )}
       </div>
     );
   };

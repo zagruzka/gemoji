@@ -43,13 +43,28 @@ sqlite.exec(`
 export const db = drizzle(sqlite, { schema });
 
 export function seedDefaultWordsIfEmpty(): number {
-  const existing = sqlite.query("SELECT COUNT(*) as count FROM word_pairs").get() as { count: number };
-  if (existing.count >= DEFAULT_UNDERCOVER_WORDS.length) return existing.count;
+  const existingRows = sqlite
+    .query("SELECT id, word_a as wordA, word_b as wordB FROM word_pairs WHERE language = 'id'")
+    .all() as Array<{ id: number; wordA: string; wordB: string }>;
 
+  const desiredKeys = new Set(
+    DEFAULT_UNDERCOVER_WORDS.map((p) => `${p.wordA}::${p.wordB}`),
+  );
+  const existingKeys = new Set(existingRows.map((r) => `${r.wordA}::${r.wordB}`));
+
+  const needsSync =
+    existingRows.length !== DEFAULT_UNDERCOVER_WORDS.length ||
+    existingRows.some((r) => !desiredKeys.has(`${r.wordA}::${r.wordB}`)) ||
+    DEFAULT_UNDERCOVER_WORDS.some((p) => !existingKeys.has(`${p.wordA}::${p.wordB}`));
+
+  if (!needsSync) return existingRows.length;
+
+  const del = sqlite.prepare("DELETE FROM word_pairs WHERE language = 'id'");
   const insert = sqlite.prepare(
     "INSERT OR IGNORE INTO word_pairs (word_a, word_b, language, is_active) VALUES (?, ?, 'id', 1)",
   );
   const tx = sqlite.transaction(() => {
+    del.run();
     for (const pair of DEFAULT_UNDERCOVER_WORDS) {
       insert.run(pair.wordA, pair.wordB);
     }

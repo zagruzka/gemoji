@@ -159,8 +159,13 @@ export function WordspamBoard({
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-extrabold text-[#3d2940]">
-                        {p.nickname}
+                      <div className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#3d2940]">
+                        <span className="truncate">{p.nickname}</span>
+                        {isOffline && (
+                          <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                            Offline
+                          </span>
+                        )}
                       </div>
                       <div className="text-[11px] font-bold text-[#786b51]">
                         {p.correctCount} benar · {p.penaltyCount} penalti
@@ -247,6 +252,11 @@ export function WordspamBoard({
                   <div className="flex items-center gap-2">
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
                     <span className="text-sm font-extrabold text-[#3d2940]">{p.nickname}</span>
+                    {isOffline && (
+                      <span className="rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
+                        Offline
+                      </span>
+                    )}
                   </div>
                   <span className="font-display rounded-full bg-[#ffe694] px-2.5 py-0.5 text-xs font-bold text-[#5c1632]">
                     {p.score} / {view.config.targetPoints}
@@ -322,6 +332,11 @@ export function WordspamBoard({
               >
                 <AvatarBadge avatar={p.avatar} size="xs" offline={isOffline} />
                 <span>{p.nickname}</span>
+                {isOffline && (
+                  <span className="rounded-full bg-[#ffd4e2] px-1.5 py-0.2 text-[9px] font-extrabold text-[#b82052]">
+                    Offline
+                  </span>
+                )}
                 <span
                   className={[
                     "rounded-full px-1.5 py-0.2 text-[10px]",

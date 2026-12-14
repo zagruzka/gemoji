@@ -42,6 +42,8 @@ export interface CustomWordPoolItem {
 export interface UndercoverSessionData {
   usedLibraryKeys: string[];
   customPool: CustomWordPoolItem[];
+  matchRound: number;
+  scores: Record<string, number>;
 }
 
 export interface UndercoverPlayerInternal {
@@ -85,6 +87,7 @@ export interface UndercoverState extends BaseGameState {
   mrBlankGuessPlayerId: string | null;
   mrBlankLastGuess: string | null;
   winner: GameResult | null;
+  roundScoreDelta: Record<string, number>;
   sessionData: UndercoverSessionData;
 }
 
@@ -94,6 +97,8 @@ export interface UndercoverPublicPlayer {
   avatar: AvatarId;
   alive: boolean;
   ready: boolean;
+  score: number;
+  roundDelta: number;
   /** Only revealed when eliminated or at GAME_OVER */
   revealedRole: UndercoverRole | null;
   /** Only revealed at GAME_OVER */
@@ -102,6 +107,7 @@ export interface UndercoverPublicPlayer {
 
 export interface UndercoverPlayerView {
   phase: UndercoverPhase;
+  matchRound: number;
   round: number;
   config: UndercoverConfig;
   me: {

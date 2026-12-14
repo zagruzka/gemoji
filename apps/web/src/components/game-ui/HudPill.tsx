@@ -26,23 +26,25 @@ export function HudPill({
   actionLabel = "Tambah",
 }: HudPillProps) {
   return (
-    <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#d3c99b] bg-[#f4eecb] py-1 pl-1.5 pr-3 shadow-[0_4px_0_rgba(40,68,72,0.28)]">
+    <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#d3c99b] bg-[#f4eecb] py-0.5 pl-1 pr-2.5 shadow-[0_3px_0_rgba(40,68,72,0.26)]">
       <div
         className={[
-          "flex h-8 w-8 items-center justify-center rounded-full border-2 bg-gradient-to-b text-white shadow-sm",
+          "flex size-6 items-center justify-center rounded-full border-2 bg-gradient-to-b text-white shadow-sm",
           ICON_BG[accent],
         ].join(" ")}
       >
         {icon}
       </div>
 
-      <div className="flex flex-col leading-tight">
+      <div className="flex flex-col leading-none">
         {label && (
-          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#7c7155]">
+          <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#7c7155]">
             {label}
           </span>
         )}
-        <span className="font-display text-base font-bold text-[#3f2c40]">{value}</span>
+        <span className="font-display text-xs font-bold leading-tight text-[#3f2c40] sm:text-sm">
+          {value}
+        </span>
       </div>
 
       {onAction && (
@@ -50,9 +52,9 @@ export function HudPill({
           type="button"
           onClick={onAction}
           aria-label={actionLabel}
-          className="ml-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-white/80 bg-gradient-to-b from-[#a8f532] to-[#38b816] text-white shadow-[0_2px_0_#1e7513] active:translate-y-0.5"
+          className="ml-0.5 flex size-5 cursor-pointer items-center justify-center rounded-full border border-white/80 bg-gradient-to-b from-[#a8f532] to-[#38b816] text-white shadow-[0_2px_0_#1e7513] active:translate-y-0.5"
         >
-          <PlusIcon className="h-4 w-4 stroke-[3]" />
+          <PlusIcon className="h-3.5 w-3.5 stroke-[3]" />
         </button>
       )}
     </div>
