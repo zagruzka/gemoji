@@ -13,7 +13,10 @@ import {
 } from "./state";
 import { DEFAULT_UNDERCOVER_WORDS } from "./words";
 
-const MR_BLANK_GUESS_DURATION_MS = 60_000;
+export const MR_BLANK_GUESS_DURATION_MS = 60_000;
+export const ELIMINATION_REVEAL_DURATION_MS = 4_000;
+export const NO_ELIMINATION_REVEAL_DURATION_MS = 2_500;
+export const LAST_VOTER_GRACE_DURATION_MS = 30_000;
 
 const WINNER_TEAM_POINTS: Record<string, number> = {
   citizen: 2,
@@ -258,18 +261,20 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
   }
 
   if (tally.size === 0) {
-    const nextState: UndercoverState = {
-      ...state,
-      lastElimination: {
-        round: state.round,
-        eliminatedPlayerId: null,
-        eliminatedRole: null,
-        votes: { ...state.votes },
-        reason: "no_votes",
-      },
-    };
     return {
-      state: startNextRound(nextState, state.round + 1, now),
+      state: {
+        ...state,
+        phase: "ELIMINATION_REVEAL",
+        phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
+        mrBlankLastGuess: null,
+        lastElimination: {
+          round: state.round,
+          eliminatedPlayerId: null,
+          eliminatedRole: null,
+          votes: { ...state.votes },
+          reason: "no_votes",
+        },
+      },
       systemMessages: [{ channel: "public", content: "Tidak ada suara masuk. Ronde baru dimulai!" }],
     };
   }
@@ -286,18 +291,20 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
   }
 
   if (topCandidates.length > 1) {
-    const nextState: UndercoverState = {
-      ...state,
-      lastElimination: {
-        round: state.round,
-        eliminatedPlayerId: null,
-        eliminatedRole: null,
-        votes: { ...state.votes },
-        reason: "tie",
-      },
-    };
     return {
-      state: startNextRound(nextState, state.round + 1, now),
+      state: {
+        ...state,
+        phase: "ELIMINATION_REVEAL",
+        phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
+        mrBlankLastGuess: null,
+        lastElimination: {
+          round: state.round,
+          eliminatedPlayerId: null,
+          eliminatedRole: null,
+          votes: { ...state.votes },
+          reason: "tie",
+        },
+      },
       systemMessages: [
         { channel: "public", content: "Hasil voting seri! Tidak ada pemain yang tereliminasi." },
       ],
@@ -306,18 +313,20 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
 
   const eliminatedId = topCandidates[0]!;
   if (eliminatedId === SKIP_VOTE_TARGET) {
-    const nextState: UndercoverState = {
-      ...state,
-      lastElimination: {
-        round: state.round,
-        eliminatedPlayerId: null,
-        eliminatedRole: null,
-        votes: { ...state.votes },
-        reason: "skipped",
-      },
-    };
     return {
-      state: startNextRound(nextState, state.round + 1, now),
+      state: {
+        ...state,
+        phase: "ELIMINATION_REVEAL",
+        phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
+        mrBlankLastGuess: null,
+        lastElimination: {
+          round: state.round,
+          eliminatedPlayerId: null,
+          eliminatedRole: null,
+          votes: { ...state.votes },
+          reason: "skipped",
+        },
+      },
       systemMessages: [
         { channel: "public", content: "Voting memilih Skip! Tidak ada pemain yang tereliminasi." },
       ],
@@ -338,45 +347,30 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
     reason: "voted" as const,
   };
 
-  // Mr. Blank gets a final chance to guess the Citizen word
-  if (target.role === "mr_blank") {
-    return {
-      state: {
-        ...state,
-        players: updatedPlayers,
-        phase: "MR_BLANK_GUESS",
-        phaseEndsAt: now + MR_BLANK_GUESS_DURATION_MS,
-        lastElimination: eliminationRecord,
-        mrBlankGuessPlayerId: eliminatedId,
-        mrBlankLastGuess: null,
-      },
-      systemMessages: [
-        {
-          channel: "public",
-          content: `${target.nickname} tereliminasi dan ternyata adalah Mr. Blank! Ia punya 1 menit untuk menebak kata Citizen.`,
-        },
-      ],
-    };
-  }
+  const roleLabel =
+    target.role === "mr_blank"
+      ? "Mr. Blank"
+      : target.role === "undercover"
+        ? "Undercover"
+        : "Citizen";
 
-  const nextState: UndercoverState = {
-    ...state,
-    players: updatedPlayers,
-    lastElimination: eliminationRecord,
-  };
-
-  const winner = checkWinner(nextState);
-  if (winner) {
-    return finalizeGameOver(nextState, winner);
-  }
-
-  const roleLabel = target.role === "undercover" ? "Undercover" : "Citizen";
+  // Show elimination reveal modal for a few seconds before advancing to MR_BLANK_GUESS, GAME_OVER, or next round
   return {
-    state: startNextRound(nextState, state.round + 1, now),
+    state: {
+      ...state,
+      players: updatedPlayers,
+      phase: "ELIMINATION_REVEAL",
+      phaseEndsAt: now + ELIMINATION_REVEAL_DURATION_MS,
+      lastElimination: eliminationRecord,
+      mrBlankLastGuess: null,
+    },
     systemMessages: [
       {
         channel: "public",
-        content: `${target.nickname} tereliminasi (${roleLabel}). Lanjut ke ronde berikutnya!`,
+        content:
+          target.role === "mr_blank"
+            ? `${target.nickname} tereliminasi dan ternyata adalah Mr. Blank! Ia mendapat kesempatan menebak kata Citizen.`
+            : `${target.nickname} tereliminasi (${roleLabel}).`,
       },
     ],
   };
@@ -430,6 +424,7 @@ export function initUndercover(
       lastElimination: null,
       mrBlankGuessPlayerId: null,
       mrBlankLastGuess: null,
+      mrBlankLastGuessSeq: 0,
       winner: null,
       roundScoreDelta: {},
       sessionData,
@@ -490,6 +485,7 @@ export function initUndercover(
     lastElimination: null,
     mrBlankGuessPlayerId: null,
     mrBlankLastGuess: null,
+    mrBlankLastGuessSeq: 0,
     winner: null,
     roundScoreDelta: {},
     sessionData: nextSessionData,
@@ -672,17 +668,40 @@ export function reduceUndercover(
       } else {
         nextVotes[playerId] = action.data.targetPlayerId;
       }
-      const nextState = { ...state, votes: nextVotes };
       const alivePlayers = state.players.filter((p) => p.alive);
-      const allVoted = alivePlayers.every((p) => Boolean(nextVotes[p.id]));
+      const unvotedPlayers = alivePlayers.filter((p) => !nextVotes[p.id]);
 
-      if (allVoted) {
-        return resolveVoting(nextState, now);
+      if (unvotedPlayers.length === 0) {
+        return resolveVoting({ ...state, votes: nextVotes }, now);
       }
-      return { state: nextState };
+
+      let nextPhaseEndsAt = state.phaseEndsAt;
+      const systemMessages: Array<{ channel: ChatChannel; content: string }> = [];
+
+      // Mode tanpa timer (voteDuration === 0): jika tinggal 1 orang belum vote, beri waktu 30 detik
+      if (state.config.voteDuration === 0) {
+        if (unvotedPlayers.length === 1 && alivePlayers.length >= 2) {
+          if (nextPhaseEndsAt === null) {
+            nextPhaseEndsAt = now + LAST_VOTER_GRACE_DURATION_MS;
+            const lastVoter = unvotedPlayers[0]!;
+            systemMessages.push({
+              channel: "public",
+              content: `Tinggal ${lastVoter.nickname} yang belum vote! Waktu voting 30 detik dimulai.`,
+            });
+          }
+        } else {
+          nextPhaseEndsAt = null;
+        }
+      }
+
+      return {
+        state: { ...state, votes: nextVotes, phaseEndsAt: nextPhaseEndsAt },
+        systemMessages: systemMessages.length > 0 ? systemMessages : undefined,
+      };
     }
 
     case "SUBMIT_MR_BLANK_GUESS": {
+      const nextGuessSeq = state.mrBlankLastGuessSeq + 1;
       const isCorrect =
         state.citizenWord !== null &&
         normalizeWord(action.data.guess) === normalizeWord(state.citizenWord);
@@ -696,7 +715,9 @@ export function reduceUndercover(
         return finalizeGameOver(
           {
             ...state,
+            mrBlankGuessPlayerId: null,
             mrBlankLastGuess: action.data.guess,
+            mrBlankLastGuessSeq: nextGuessSeq,
           },
           winner,
         );
@@ -706,6 +727,7 @@ export function reduceUndercover(
         ...state,
         mrBlankGuessPlayerId: null,
         mrBlankLastGuess: action.data.guess,
+        mrBlankLastGuessSeq: nextGuessSeq,
       };
 
       const winner = checkWinner(nextState);
@@ -747,6 +769,41 @@ export function onUndercoverTimeout(
 
   if (state.phase === "VOTING") {
     return resolveVoting(state, now);
+  }
+
+  if (state.phase === "ELIMINATION_REVEAL") {
+    const elim = state.lastElimination;
+    if (
+      elim?.reason === "voted" &&
+      elim.eliminatedPlayerId &&
+      elim.eliminatedRole === "mr_blank"
+    ) {
+      const target = state.players.find((p) => p.id === elim.eliminatedPlayerId);
+      return {
+        state: {
+          ...state,
+          phase: "MR_BLANK_GUESS",
+          phaseEndsAt: now + MR_BLANK_GUESS_DURATION_MS,
+          mrBlankGuessPlayerId: elim.eliminatedPlayerId,
+          mrBlankLastGuess: null,
+        },
+        systemMessages: [
+          {
+            channel: "public",
+            content: `${target?.nickname ?? "Mr. Blank"} punya 1 menit untuk menebak kata Citizen!`,
+          },
+        ],
+      };
+    }
+
+    const winner = checkWinner(state);
+    if (winner) {
+      return finalizeGameOver(state, winner);
+    }
+
+    return {
+      state: startNextRound(state, state.round + 1, now),
+    };
   }
 
   if (state.phase === "MR_BLANK_GUESS" && state.mrBlankGuessPlayerId) {
@@ -824,11 +881,15 @@ export function getUndercoverPlayerView(
       state.phase === "CLUE_ROUND" ? (state.turnOrder[state.currentTurnIndex] ?? null) : null,
     clues: state.clues,
     liveVotes:
-      state.phase === "VOTING" && state.config.voteMode === "open" ? { ...state.votes } : null,
+      (state.phase === "VOTING" || state.phase === "ELIMINATION_REVEAL") &&
+      state.config.voteMode === "open"
+        ? { ...state.votes }
+        : null,
     votedPlayerIds: Object.keys(state.votes),
     lastElimination: state.lastElimination,
     mrBlankGuessPlayerId: state.mrBlankGuessPlayerId,
     mrBlankLastGuess: state.mrBlankLastGuess,
+    mrBlankLastGuessSeq: state.mrBlankLastGuessSeq,
     winner: state.winner,
     revealSummary: isGameOver
       ? {

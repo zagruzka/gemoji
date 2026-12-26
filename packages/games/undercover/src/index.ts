@@ -18,6 +18,12 @@ import {
 export * from "./state";
 export * from "./actions";
 export * from "./words";
+export {
+  ELIMINATION_REVEAL_DURATION_MS,
+  LAST_VOTER_GRACE_DURATION_MS,
+  MR_BLANK_GUESS_DURATION_MS,
+  NO_ELIMINATION_REVEAL_DURATION_MS,
+} from "./engine";
 
 export const undercoverGameModule: GameModule<
   UndercoverState,

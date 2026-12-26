@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { createSeededRng } from "@gemoji/game-core";
 import type { Player } from "@gemoji/shared";
-import { SKIP_VOTE_TARGET, undercoverGameModule } from "../src/index";
+import {
+  ELIMINATION_REVEAL_DURATION_MS,
+  LAST_VOTER_GRACE_DURATION_MS,
+  NO_ELIMINATION_REVEAL_DURATION_MS,
+  SKIP_VOTE_TARGET,
+  undercoverGameModule,
+} from "../src/index";
 
 function makePlayers(count: number): Player[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -88,6 +94,7 @@ describe("undercover game engine", () => {
       wordMode: "library",
       undercoverCount: 1,
       mrBlankCount: 0,
+      clueDurationSec: 30,
       voteDuration: 0,
       voteMode: "secret",
     });
@@ -133,6 +140,7 @@ describe("undercover game engine", () => {
       wordMode: "library",
       undercoverCount: 0,
       mrBlankCount: 1,
+      clueDurationSec: 30,
       voteDuration: 60,
       voteMode: "open",
     });
@@ -173,17 +181,23 @@ describe("undercover game engine", () => {
       ).state;
     }
 
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.lastElimination?.eliminatedRole).toBe("mr_blank");
+    expect(state.phaseEndsAt).toBe(4000 + ELIMINATION_REVEAL_DURATION_MS);
+
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
     expect(state.phase).toBe("MR_BLANK_GUESS");
 
     state = undercoverGameModule.reduce(
       state,
       mrBlank.id,
       { actionType: "SUBMIT_MR_BLANK_GUESS", data: { guess: `  ${state.citizenWord!.toLowerCase()}  ` } },
-      5000,
+      9000,
     ).state;
 
     expect(state.phase).toBe("GAME_OVER");
     expect(state.winner?.winnerTeam).toBe("mr_blank");
+    expect(state.mrBlankLastGuessSeq).toBe(1);
 
     const finalView = undercoverGameModule.getPlayerView(state, "p1");
     expect(finalView.roleSummary).toEqual({ citizen: 3, undercover: 0, mrBlank: 1 });
@@ -231,10 +245,14 @@ describe("undercover game engine", () => {
       ).state;
     }
 
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.lastElimination?.reason).toBe("skipped");
+    expect(state.phaseEndsAt).toBe(3000 + NO_ELIMINATION_REVEAL_DURATION_MS);
+    expect(state.players.every((p) => p.alive)).toBe(true);
+
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
     expect(state.phase).toBe("VOTING");
     expect(state.round).toBe(2);
-    expect(state.lastElimination?.reason).toBe("skipped");
-    expect(state.players.every((p) => p.alive)).toBe(true);
   });
 
   test("allows self-voting and toggles vote ON/OFF when clicking the same target", () => {
@@ -315,6 +333,10 @@ describe("undercover game engine", () => {
       ).state;
     }
 
+    expect(r1.phase).toBe("ELIMINATION_REVEAL");
+    expect(r1.lastElimination?.eliminatedRole).toBe("undercover");
+    r1 = undercoverGameModule.onTimeout(r1, r1.phaseEndsAt!).state;
+
     expect(r1.phase).toBe("GAME_OVER");
     expect(r1.winner?.winnerTeam).toBe("citizen");
     const r1View = undercoverGameModule.getPlayerView(r1, "p1");
@@ -341,5 +363,148 @@ describe("undercover game engine", () => {
     expect(r2View.players.filter((p) => p.id !== undercover.id).every((p) => p.score === 2)).toBe(
       true,
     );
+  });
+
+  test("unlimited/face-to-face voting starts 30s countdown when only 1 alive player has not voted", () => {
+    const players = makePlayers(4);
+    const config = undercoverGameModule.parseConfig({
+      wordMode: "library",
+      undercoverCount: 1,
+      mrBlankCount: 0,
+      clueDurationSec: 0,
+      voteDuration: 0,
+      voteMode: "open",
+    });
+
+    let state = undercoverGameModule.init(players, config, {
+      now: 1000,
+      rng: createSeededRng(77),
+    });
+    for (const p of players) {
+      state = undercoverGameModule.reduce(state, p.id, { actionType: "MARK_READY", data: {} }, 2000).state;
+    }
+    expect(state.phase).toBe("VOTING");
+    expect(state.phaseEndsAt).toBeNull();
+
+    // 1st and 2nd vote -> still >1 unvoted -> remains unlimited
+    state = undercoverGameModule.reduce(
+      state,
+      "p1",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p4" } },
+      3000,
+    ).state;
+    expect(state.phaseEndsAt).toBeNull();
+
+    state = undercoverGameModule.reduce(
+      state,
+      "p2",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p4" } },
+      3100,
+    ).state;
+    expect(state.phaseEndsAt).toBeNull();
+
+    // 3rd vote -> only p4 hasn't voted -> starts 30s grace timer!
+    state = undercoverGameModule.reduce(
+      state,
+      "p3",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p4" } },
+      3200,
+    ).state;
+    expect(state.phase).toBe("VOTING");
+    expect(state.phaseEndsAt).toBe(3200 + LAST_VOTER_GRACE_DURATION_MS);
+
+    // Switching vote target while still 1 unvoted does NOT reset the 30s deadline
+    state = undercoverGameModule.reduce(
+      state,
+      "p3",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p1" } },
+      5000,
+    ).state;
+    expect(state.phaseEndsAt).toBe(3200 + LAST_VOTER_GRACE_DURATION_MS);
+
+    // Un-voting brings unvoted count back to 2 -> returns to unlimited
+    state = undercoverGameModule.reduce(
+      state,
+      "p3",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p1" } },
+      5500,
+    ).state;
+    expect(state.phaseEndsAt).toBeNull();
+
+    // Re-voting triggers 30s timer again, and timeout resolves voting with the 3 cast votes
+    state = undercoverGameModule.reduce(
+      state,
+      "p3",
+      { actionType: "CAST_VOTE", data: { targetPlayerId: "p4" } },
+      6000,
+    ).state;
+    expect(state.phaseEndsAt).toBe(6000 + LAST_VOTER_GRACE_DURATION_MS);
+
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.lastElimination?.eliminatedPlayerId).toBe("p4");
+  });
+
+  test("Mr. Blank wrong guess increments seq once and clears stale guess on subsequent vote resolution", () => {
+    const players = makePlayers(5);
+    const config = undercoverGameModule.parseConfig({
+      wordMode: "library",
+      undercoverCount: 1,
+      mrBlankCount: 1,
+      clueDurationSec: 0,
+      voteDuration: 0,
+      voteMode: "open",
+    });
+
+    let state = undercoverGameModule.init(players, config, {
+      now: 1000,
+      rng: createSeededRng(88),
+    });
+    for (const p of players) {
+      state = undercoverGameModule.reduce(state, p.id, { actionType: "MARK_READY", data: {} }, 2000).state;
+    }
+
+    const mrBlank = state.players.find((p) => p.role === "mr_blank")!;
+    for (const p of players) {
+      state = undercoverGameModule.reduce(
+        state,
+        p.id,
+        { actionType: "CAST_VOTE", data: { targetPlayerId: mrBlank.id } },
+        3000,
+      ).state;
+    }
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
+    expect(state.phase).toBe("MR_BLANK_GUESS");
+
+    // Mr. Blank guesses wrongly -> game continues into Round 2 VOTING with seq = 1
+    state = undercoverGameModule.reduce(
+      state,
+      mrBlank.id,
+      { actionType: "SUBMIT_MR_BLANK_GUESS", data: { guess: "tebakan_salah_xyz" } },
+      9000,
+    ).state;
+    expect(state.phase).toBe("VOTING");
+    expect(state.round).toBe(2);
+    expect(state.mrBlankLastGuess).toBe("tebakan_salah_xyz");
+    expect(state.mrBlankLastGuessSeq).toBe(1);
+
+    // Round 2 voting finishes (Skip) -> stale mrBlankLastGuess is cleared and seq does NOT change
+    const alive = state.players.filter((p) => p.alive);
+    for (const p of alive) {
+      state = undercoverGameModule.reduce(
+        state,
+        p.id,
+        { actionType: "CAST_VOTE", data: { targetPlayerId: SKIP_VOTE_TARGET } },
+        10_000,
+      ).state;
+    }
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.mrBlankLastGuess).toBeNull();
+    expect(state.mrBlankLastGuessSeq).toBe(1);
+
+    const viewAfter = undercoverGameModule.getPlayerView(state, alive[0]!.id);
+    expect(viewAfter.mrBlankLastGuess).toBeNull();
+    expect(viewAfter.mrBlankLastGuessSeq).toBe(1);
   });
 });

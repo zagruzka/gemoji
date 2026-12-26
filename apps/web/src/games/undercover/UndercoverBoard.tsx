@@ -1,4 +1,6 @@
 import {
+  ELIMINATION_REVEAL_DURATION_MS,
+  NO_ELIMINATION_REVEAL_DURATION_MS,
   SKIP_VOTE_TARGET,
   type UndercoverPlayerView,
   type UndercoverRole,
@@ -18,8 +20,9 @@ import {
   SparklesIcon,
   TrophyIcon,
 } from "lucide-react";
-import { useState, type MouseEvent, type PointerEvent } from "react";
-import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
+import { motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { AvatarBadge, GameButton, GameModal, GamePanel } from "../../components/game-ui";
 
 interface UndercoverBoardProps {
   view: UndercoverPlayerView;
@@ -47,6 +50,7 @@ export function UndercoverBoard({
   onReturnLobby,
 }: UndercoverBoardProps) {
   const [peekWord, setPeekWord] = useState(false);
+  const activePeekPointerIdRef = useRef<number | null>(null);
   const [clueInput, setClueInput] = useState("");
   const [mrBlankGuess, setMrBlankGuess] = useState("");
 
@@ -58,16 +62,73 @@ export function UndercoverBoard({
   const playerById = new Map(view.players.map((p) => [p.id, p]));
   const alivePlayers = view.players.filter((p) => p.alive);
 
+  const releasePeek = useCallback(() => {
+    activePeekPointerIdRef.current = null;
+    setPeekWord(false);
+  }, []);
+
+  // Always close peek overlay on any phase / round transition so unmounting the hold button never leaves it stuck open
+  useEffect(() => {
+    releasePeek();
+  }, [view.phase, view.round, view.matchRound, releasePeek]);
+
+  // Global safety-net listeners while holding peek so missed button pointerup/touchend on mobile/desktop can never lock it open
+  useEffect(() => {
+    if (!peekWord) return;
+    const onWindowPointerEnd = (e: globalThis.PointerEvent) => {
+      if (activePeekPointerIdRef.current === null || e.pointerId === activePeekPointerIdRef.current) {
+        releasePeek();
+      }
+    };
+    const onWindowTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) releasePeek();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) releasePeek();
+    };
+    window.addEventListener("pointerup", onWindowPointerEnd, true);
+    window.addEventListener("pointercancel", onWindowPointerEnd, true);
+    window.addEventListener("mouseup", releasePeek, true);
+    window.addEventListener("touchend", onWindowTouchEnd, true);
+    window.addEventListener("touchcancel", releasePeek, true);
+    window.addEventListener("blur", releasePeek);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pointerup", onWindowPointerEnd, true);
+      window.removeEventListener("pointercancel", onWindowPointerEnd, true);
+      window.removeEventListener("mouseup", releasePeek, true);
+      window.removeEventListener("touchend", onWindowTouchEnd, true);
+      window.removeEventListener("touchcancel", releasePeek, true);
+      window.removeEventListener("blur", releasePeek);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [peekWord, releasePeek]);
+
   const holdPeekHandlers = {
-    onPointerDown: (e: PointerEvent) => {
+    onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       e.preventDefault();
+      activePeekPointerIdRef.current = e.pointerId;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture isn't available for this input event
+      }
       setPeekWord(true);
     },
-    onPointerUp: () => setPeekWord(false),
-    onPointerLeave: () => setPeekWord(false),
-    onPointerCancel: () => setPeekWord(false),
-    onBlur: () => setPeekWord(false),
-    onContextMenu: (e: MouseEvent) => e.preventDefault(),
+    onPointerUp: (e: PointerEvent<HTMLButtonElement>) => {
+      if (activePeekPointerIdRef.current === null || e.pointerId === activePeekPointerIdRef.current) {
+        releasePeek();
+      }
+    },
+    onPointerCancel: releasePeek,
+    onLostPointerCapture: releasePeek,
+    onBlur: releasePeek,
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault();
+      releasePeek();
+    },
+    style: { WebkitTouchCallout: "none", WebkitUserSelect: "none" } as const,
   };
 
   const eliminatedCitizen = view.players.filter(
@@ -522,8 +583,9 @@ export function UndercoverBoard({
     );
   }
 
-  /* 4. FASE VOTING (Terbuka vs Rahasia + Unlimited/30s/60s/120s + Skip Vote) */
-  if (view.phase === "VOTING") {
+  /* 4. FASE VOTING & ELIMINATION REVEAL MODAL */
+  if (view.phase === "VOTING" || view.phase === "ELIMINATION_REVEAL") {
+    const isReveal = view.phase === "ELIMINATION_REVEAL";
     const isOpen = view.config.voteMode === "open";
     const isFaceToFace = view.config.clueDurationSec === 0;
     const roundClues = view.clues.filter((c) => c.round === view.round);
@@ -535,11 +597,52 @@ export function UndercoverBoard({
           .map(([voterId]) => playerById.get(voterId))
           .filter(Boolean)
         : [];
+    const unvotedAlivePlayers = alivePlayers.filter((p) => !view.votedPlayerIds.includes(p.id));
+    const isLastVoterCountdown =
+      !isReveal &&
+      view.config.voteDuration === 0 &&
+      remainingSec !== null &&
+      unvotedAlivePlayers.length === 1;
+
+    const elim = view.lastElimination;
+    const eliminatedPlayer =
+      elim?.eliminatedPlayerId ? playerById.get(elim.eliminatedPlayerId) ?? null : null;
+    const eliminatedRoleMeta = elim?.eliminatedRole ? ROLE_BADGE[elim.eliminatedRole] : null;
+    const revealRibbonColor =
+      elim?.reason === "voted"
+        ? elim.eliminatedRole === "undercover"
+          ? "pink"
+          : elim.eliminatedRole === "mr_blank"
+            ? "purple"
+            : "cyan"
+        : "cyan";
+    const revealDurationSec =
+      elim?.reason === "voted"
+        ? ELIMINATION_REVEAL_DURATION_MS / 1000
+        : NO_ELIMINATION_REVEAL_DURATION_MS / 1000;
 
     return (
       <div className="mx-auto w-full max-w-xl">
         <GamePanel title={`Ronde ${view.round} · Voting`} ribbonColor="pink">
           {roleSummaryStrip}
+
+          {/* 30-second countdown alert when unlimited timer waits on 1 last voter */}
+          {isLastVoterCountdown && (
+            <div
+              className={[
+                "mb-3 flex items-center justify-center gap-2 rounded-2xl border-2 px-3 py-2 text-center text-xs font-extrabold shadow-sm",
+                remainingSec <= 10
+                  ? "animate-pulse border-[#e0326a] bg-[#ffe3ec] text-[#9b1342]"
+                  : "border-[#f0932b] bg-[#fff3cc] text-[#7c3f00]",
+              ].join(" ")}
+            >
+              <ClockIcon className="h-4 w-4 shrink-0" />
+              <span>
+                Tinggal <strong>{unvotedAlivePlayers[0]!.nickname}</strong> belum vote · Sisa{" "}
+                <strong>{remainingSec} detik</strong>
+              </span>
+            </div>
+          )}
 
           {/* Quick Peek & Speaking Order when playing face-to-face (clueDurationSec = 0) */}
           {isFaceToFace && (
@@ -619,7 +722,7 @@ export function UndercoverBoard({
                 <button
                   key={p.id}
                   type="button"
-                  disabled={!view.me.alive}
+                  disabled={!view.me.alive || isReveal}
                   onClick={() => onAction("CAST_VOTE", { targetPlayerId: p.id })}
                   className={[
                     "flex w-full flex-col gap-2 rounded-2xl border-3 p-2 text-left transition",
@@ -628,7 +731,7 @@ export function UndercoverBoard({
                       : isOffline
                         ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
                         : "border-[#d8cfa3] bg-[#fffdf0] hover:border-[#f0932b]",
-                    !view.me.alive ? "cursor-default opacity-80" : "cursor-pointer",
+                    !view.me.alive || isReveal ? "cursor-default opacity-80" : "cursor-pointer",
                   ].join(" ")}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -693,14 +796,14 @@ export function UndercoverBoard({
             {/* Skip Vote Option */}
             <button
               type="button"
-              disabled={!view.me.alive}
+              disabled={!view.me.alive || isReveal}
               onClick={() => onAction("CAST_VOTE", { targetPlayerId: SKIP_VOTE_TARGET })}
               className={[
                 "flex w-full flex-col gap-2 rounded-2xl border-3 border-dashed p-2 text-left transition",
                 isSkipSelected
                   ? "border-[#17a3db] bg-[#e6f9ff] shadow-[0_4px_0_#17a3db]"
                   : "border-[#c8bf94] bg-[#ebe4be] hover:border-[#17a3db] hover:bg-[#f2f9fc]",
-                !view.me.alive ? "cursor-default opacity-70" : "cursor-pointer",
+                !view.me.alive || isReveal ? "cursor-default opacity-70" : "cursor-pointer",
               ].join(" ")}
             >
               <div className="flex items-center justify-between gap-2">
@@ -801,6 +904,91 @@ export function UndercoverBoard({
             );
           })()}
         </GamePanel>
+
+        {/* Vote Result / Role Reveal Modal before continuing */}
+        <GameModal open={isReveal && Boolean(elim)}>
+          <GamePanel
+            title="Hasil Voting"
+            ribbonColor={revealRibbonColor}
+            className="w-full max-w-sm"
+          >
+            {elim?.reason === "voted" && eliminatedPlayer ? (
+              <div className="space-y-4 text-center">
+                <div className="flex flex-col items-center">
+                  <div className="relative mb-2">
+                    <AvatarBadge avatar={eliminatedPlayer.avatar} size="lg" />
+                    <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#e0326a] text-white shadow">
+                      <SkullIcon className="h-4 w-4" />
+                    </span>
+                  </div>
+                  <div className="font-display text-2xl font-bold text-[#3d2940]">
+                    {eliminatedPlayer.nickname}
+                  </div>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#8a7d63]">
+                    Tereliminasi di Ronde {elim.round}
+                  </p>
+                </div>
+
+                {eliminatedRoleMeta && (
+                  <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffdf0] px-4 py-3.5">
+                    <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#786b51]">
+                      Ternyata Role-nya Adalah
+                    </div>
+                    <span
+                      className={`font-display inline-block rounded-full border-2 px-5 py-1.5 text-xl font-bold shadow-sm ${eliminatedRoleMeta.cls}`}
+                    >
+                      {eliminatedRoleMeta.label}
+                    </span>
+                  </div>
+                )}
+
+                <p className="text-xs font-extrabold text-[#6e6049]">
+                  {elim.eliminatedRole === "mr_blank"
+                    ? "Bersiap! Mr. Blank mendapat kesempatan menebak kata Citizen..."
+                    : "Melanjutkan permainan..."}
+                </p>
+
+                <div className="h-2 overflow-hidden rounded-full bg-[#dcd3a6]">
+                  <motion.div
+                    key={`reveal-bar-${elim.round}-${elim.eliminatedPlayerId}`}
+                    initial={{ scaleX: 1 }}
+                    animate={{ scaleX: 0 }}
+                    transition={{ duration: revealDurationSec, ease: "linear" }}
+                    className="h-full origin-left rounded-full bg-gradient-to-r from-[#f65287] to-[#ffd42e]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3.5 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-3 border-white bg-gradient-to-b from-[#53ecff] to-[#1199e8] text-white shadow">
+                  <SkipForwardIcon className="h-7 w-7" />
+                </div>
+                <div>
+                  <div className="font-display text-xl font-bold text-[#3d2940]">
+                    {elim?.reason === "skipped"
+                      ? "Voting Di-Skip!"
+                      : elim?.reason === "tie"
+                        ? "Hasil Voting Seri!"
+                        : "Tidak Ada Suara Masuk"}
+                  </div>
+                  <p className="mt-1 text-xs font-bold text-[#6e6049]">
+                    Tidak ada pemain yang tereliminasi. Lanjut ke ronde berikutnya...
+                  </p>
+                </div>
+
+                <div className="h-2 overflow-hidden rounded-full bg-[#dcd3a6]">
+                  <motion.div
+                    key={`reveal-bar-${elim?.round}-${elim?.reason}`}
+                    initial={{ scaleX: 1 }}
+                    animate={{ scaleX: 0 }}
+                    transition={{ duration: revealDurationSec, ease: "linear" }}
+                    className="h-full origin-left rounded-full bg-gradient-to-r from-[#35d9f7] to-[#17a3db]"
+                  />
+                </div>
+              </div>
+            )}
+          </GamePanel>
+        </GameModal>
       </div>
     );
   }

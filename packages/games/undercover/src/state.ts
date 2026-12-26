@@ -10,6 +10,7 @@ export type UndercoverPhase =
   | "REVEAL_WORD"
   | "CLUE_ROUND"
   | "VOTING"
+  | "ELIMINATION_REVEAL"
   | "MR_BLANK_GUESS"
   | "GAME_OVER";
 
@@ -86,6 +87,7 @@ export interface UndercoverState extends BaseGameState {
   lastElimination: EliminationRecord | null;
   mrBlankGuessPlayerId: string | null;
   mrBlankLastGuess: string | null;
+  mrBlankLastGuessSeq: number;
   winner: GameResult | null;
   roundScoreDelta: Record<string, number>;
   sessionData: UndercoverSessionData;
@@ -137,6 +139,7 @@ export interface UndercoverPlayerView {
   lastElimination: EliminationRecord | null;
   mrBlankGuessPlayerId: string | null;
   mrBlankLastGuess: string | null;
+  mrBlankLastGuessSeq: number;
   winner: GameResult | null;
   revealSummary: {
     citizenWord: string | null;

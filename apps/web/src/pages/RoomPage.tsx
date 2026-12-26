@@ -94,7 +94,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   const myPlayerIdRef = useRef(myPlayerId);
   myPlayerIdRef.current = myPlayerId;
   const chatBubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastRoundResultKeyRef = useRef<string | null>(null);
   const lastMrBlankGuessKeyRef = useRef<string | null>(null);
   const lastUnoLogIdRef = useRef<string | null>(null);
   const prevRoomPlayersRef = useRef<Map<string, { nickname: string; isConnected: boolean }> | null>(null);
@@ -175,6 +174,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           setPhaseEndsAt(null);
           setAllowedChannels(["lobby"]);
           lastUnoLogIdRef.current = null;
+          lastMrBlankGuessKeyRef.current = null;
         }
         break;
       }
@@ -205,41 +205,12 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
 
         const nextView = msg.payload.view as UndercoverPlayerView;
 
-        // Reset round result tracker when starting fresh round 1 without elimination
-        if (!nextView.lastElimination) {
-          lastRoundResultKeyRef.current = null;
+        // Reset Mr. Blank guess tracker at the start of a fresh match round
+        if (nextView.mrBlankLastGuessSeq === 0) {
           lastMrBlankGuessKeyRef.current = null;
-        } else {
-          const elim = nextView.lastElimination;
-          const elimKey = `${elim.round}:${elim.reason}:${elim.eliminatedPlayerId ?? "none"}`;
-          if (lastRoundResultKeyRef.current !== elimKey) {
-            lastRoundResultKeyRef.current = elimKey;
-            if (elim.reason === "skipped") {
-              onNotify(`Ronde ${elim.round}: Voting memilih Skip, tidak ada yang tereliminasi.`, "info");
-            } else if (elim.reason === "tie") {
-              onNotify(`Ronde ${elim.round}: Hasil voting seri, tidak ada yang tereliminasi.`, "info");
-            } else if (elim.reason === "no_votes") {
-              onNotify(`Ronde ${elim.round}: Tidak ada suara masuk, lanjut ke ronde berikutnya.`, "info");
-            } else if (elim.reason === "voted" && elim.eliminatedPlayerId) {
-              const target = nextView.players.find((p) => p.id === elim.eliminatedPlayerId);
-              const name = target?.nickname ?? "Pemain";
-              const roleLabel =
-                elim.eliminatedRole === "undercover"
-                  ? "Undercover"
-                  : elim.eliminatedRole === "mr_blank"
-                    ? "Mr. Blank"
-                    : "Citizen";
-              if (elim.eliminatedRole === "mr_blank" && nextView.phase === "MR_BLANK_GUESS") {
-                onNotify(`${name} tereliminasi & ternyata Mr. Blank! Kesempatan menebak kata Citizen.`, "info");
-              } else {
-                onNotify(`Ronde ${elim.round}: ${name} tereliminasi (${roleLabel})!`, "error");
-              }
-            }
-          }
-        }
-
-        if (nextView.mrBlankLastGuess && nextView.phase !== "MR_BLANK_GUESS") {
-          const guessKey = `${nextView.round}:${nextView.mrBlankLastGuess}:${nextView.phase}`;
+        } else if (nextView.mrBlankLastGuess && nextView.phase !== "MR_BLANK_GUESS") {
+          // Keyed strictly by matchRound + server monotonic guess sequence so it only notifies ONCE per guess
+          const guessKey = `${nextView.matchRound}:${nextView.mrBlankLastGuessSeq}`;
           if (lastMrBlankGuessKeyRef.current !== guessKey) {
             lastMrBlankGuessKeyRef.current = guessKey;
             if (nextView.winner?.winnerTeam === "mr_blank") {
@@ -490,7 +461,11 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
 
           {room?.status === "PLAYING" &&
             room?.gameId !== "astronoise" &&
-            room?.gameId !== "tagdash" && (
+            room?.gameId !== "tagdash" &&
+            !(
+              gameView?.gameId === "undercover" &&
+              (gameView.view as UndercoverPlayerView).phase === "ELIMINATION_REVEAL"
+            ) && (
             <HudPill
               accent={remainingSec !== null && remainingSec <= 10 ? "pink" : "green"}
               icon={<ClockIcon className="h-3.5 w-3.5" />}
