@@ -990,7 +990,7 @@ export function UndercoverBoard({
             </GameButton>
             <GameButton variant="cyan" size="md" fullWidth onClick={onReturnLobby}>
               <RotateCcwIcon className="h-5 w-5" />
-              Kembali ke Lobby
+              Lobby
             </GameButton>
           </div>
         ) : (

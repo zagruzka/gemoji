@@ -54,6 +54,12 @@ export const ICE_FALL_STUN_MS = 1_200;
 export const ICE_FALL_IMMUNITY_MS = 1_800;
 export const CAR_STUN_MS = 1_100;
 export const CAR_HIT_IMMUNITY_MS = 1_800;
+export const FALLING_ROCK_SHADOW_MS = 1_500;
+export const FALLING_ROCK_IMPACT_MS = 650;
+export const FALLING_ROCK_INTERVAL_MS = 2_300;
+export const FALLING_ROCK_COUNT = 3;
+export const FALLING_ROCK_STUN_MS = 1_400;
+export const FALLING_ROCK_IMMUNITY_MS = 1_800;
 export const SLOW_LINGER_MS = 220;
 export const SLOW_QUICKSAND_LINGER_MS = 380;
 export const PORTAL_COOLDOWN_MS = 1_500;
@@ -322,6 +328,7 @@ export function initTagdash(
       tagImmuneUntil: 0,
       stunUntil: 0,
       carHitImmuneUntil: 0,
+      rockHitImmuneUntil: 0,
       iceFallImmuneUntil: 0,
       lastSafeX: spawn.x,
       lastSafeY: spawn.y,
@@ -348,6 +355,9 @@ export function initTagdash(
     trampolines: layout.trampolines,
     iceZones: layout.iceZones,
     movingCars: layout.movingCars,
+    fallingRocks: [],
+    nextFallingRockAt: mapId === "temple" ? countdownEndsAt + 1_400 : null,
+    fallingRockSeq: 0,
     nextQuicksandShiftAt: mapId === "temple" ? countdownEndsAt + QUICKSAND_SHIFT_INTERVAL_MS : null,
     quicksandShiftSeq: 1,
     startedAt: context.now,
@@ -513,6 +523,98 @@ export function onTagdashTick(
       state.quicksandShiftSeq = nextSeq;
       state.nextQuicksandShiftAt = now + QUICKSAND_SHIFT_INTERVAL_MS;
     }
+
+    // Temple falling boulders: 3 giant rocks per wave, fast cadence, 1.5s shadow -> smash -> STUN!
+    if (state.nextFallingRockAt !== null && now >= state.nextFallingRockAt) {
+      let rSeed = ((state.fallingRockSeq + 1) * 2654435761 + Math.floor(now)) >>> 0;
+      const rockRng = () => {
+        rSeed = (rSeed * 1664525 + 1013904223) >>> 0;
+        return rSeed / 4294967296;
+      };
+      const alivePlayers = state.players.filter((p) => p.alive);
+      const firstTargetIdx = alivePlayers.length > 0 ? Math.floor(rockRng() * alivePlayers.length) : -1;
+      const waveRocks: Array<{ x: number; y: number; radius: number }> = [];
+
+      for (let i = 0; i < FALLING_ROCK_COUNT; i++) {
+        const radius = Math.round(56 + rockRng() * 12);
+        let bestX = ARENA_WIDTH / 2;
+        let bestY = ARENA_HEIGHT / 2;
+
+        for (let attempt = 0; attempt < 16; attempt++) {
+          let rx: number;
+          let ry: number;
+          if (i === 0 && attempt === 0 && firstTargetIdx >= 0) {
+            const target = alivePlayers[firstTargetIdx]!;
+            rx = target.x + (rockRng() - 0.5) * 76;
+            ry = target.y + (rockRng() - 0.5) * 76;
+          } else if (i === 1 && attempt === 0 && alivePlayers.length > 1) {
+            const secondIdx = (firstTargetIdx + 1 + Math.floor(rockRng() * (alivePlayers.length - 1))) % alivePlayers.length;
+            const target = alivePlayers[secondIdx]!;
+            rx = target.x + (rockRng() - 0.5) * 96;
+            ry = target.y + (rockRng() - 0.5) * 96;
+          } else {
+            rx = radius + 14 + rockRng() * (ARENA_WIDTH - (radius + 14) * 2);
+            ry = radius + 14 + rockRng() * (ARENA_HEIGHT - (radius + 14) * 2);
+          }
+
+          rx = Math.round(Math.max(radius + 12, Math.min(ARENA_WIDTH - radius - 12, rx)));
+          ry = Math.round(Math.max(radius + 12, Math.min(ARENA_HEIGHT - radius - 12, ry)));
+          bestX = rx;
+          bestY = ry;
+
+          const tooClose = waveRocks.some(
+            (other) => Math.hypot(rx - other.x, ry - other.y) < radius + other.radius * 0.65,
+          );
+          if (!tooClose) break;
+        }
+
+        waveRocks.push({ x: bestX, y: bestY, radius });
+        const seq = ++state.fallingRockSeq;
+        const impactAt = now + FALLING_ROCK_SHADOW_MS;
+        state.fallingRocks.push({
+          id: `rock_${seq}`,
+          x: bestX,
+          y: bestY,
+          radius,
+          phase: "shadow",
+          spawnedAt: now,
+          impactAt,
+          endsAt: impactAt + FALLING_ROCK_IMPACT_MS,
+          seed: Math.floor(rockRng() * 10000),
+        });
+      }
+      state.nextFallingRockAt = now + FALLING_ROCK_INTERVAL_MS;
+    }
+
+    // Advance falling rock impacts & prune finished rocks
+    const survivingRocks = [];
+    for (const rock of state.fallingRocks) {
+      if (rock.phase === "shadow" && now >= rock.impactAt) {
+        rock.phase = "impact";
+        pushEvent(events, seqRef, "rock_impact", rock.x, rock.y, now, { color: "#d97706" });
+
+        for (const p of state.players) {
+          if (!p.alive || now < p.rockHitImmuneUntil) continue;
+          const dist = Math.hypot(p.x - rock.x, p.y - rock.y);
+          if (dist <= rock.radius + PLAYER_RADIUS * 0.55) {
+            p.stunUntil = now + FALLING_ROCK_STUN_MS;
+            p.rockHitImmuneUntil = now + FALLING_ROCK_IMMUNITY_MS;
+            p.vx = 0;
+            p.vy = 0;
+            p.dashUntil = 0;
+            p.bounceUntil = 0;
+            pushEvent(events, seqRef, "rock_hit", p.x, p.y, now, {
+              color: "#f59e0b",
+              label: "🪨 STUN!",
+            });
+          }
+        }
+      }
+      if (now < rock.endsAt) {
+        survivingRocks.push(rock);
+      }
+    }
+    state.fallingRocks = survivingRocks;
   }
 
   // 0b. City unique mechanic: advance moving cars along cross-avenues
@@ -1094,6 +1196,18 @@ export function getTagdashPlayerView(
     trampolines: state.trampolines,
     iceZones: state.iceZones,
     movingCars: state.movingCars,
+    fallingRocks: state.fallingRocks.map((rock) => ({
+      id: rock.id,
+      x: rock.x,
+      y: rock.y,
+      radius: rock.radius,
+      phase: rock.phase,
+      progress:
+        rock.phase === "shadow"
+          ? Math.max(0, Math.min(1, (now - rock.spawnedAt) / Math.max(1, rock.impactAt - rock.spawnedAt)))
+          : Math.max(0, Math.min(1, (now - rock.impactAt) / Math.max(1, rock.endsAt - rock.impactAt))),
+      seed: rock.seed,
+    })),
     serverTime: now,
     countdownRemainingMs:
       state.phase === "COUNTDOWN" && state.phaseEndsAt !== null

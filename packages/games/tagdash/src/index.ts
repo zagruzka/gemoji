@@ -32,7 +32,7 @@ export const tagdashGameModule: GameModule<
     id: "tagdash",
     name: "Tagdash",
     description:
-      "Kejar-kejaran top-down + dash! Pilih mode Jangan Meledak, Rebutan Bendera, atau Penyakit Menular di 5 peta unik.",
+      "Lari, kejar, dan gocek temanmu di berbagai arena penuh kejutan! Mainkan Jangan Meledak, Rebutan Bendera, atau Penyakit Menular.",
     minPlayers: 2,
     maxPlayers: 8,
     status: "available",

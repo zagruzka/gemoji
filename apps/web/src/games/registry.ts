@@ -33,7 +33,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "undercover",
     name: "Undercover",
     description:
-      "Cari tahu siapa penyusup di antara temanmu lewat petunjuk singkat. Bisa pakai kata acak atau buat kata sendiri!",
+      "Tebak siapa penyusup di antara temanmu lewat petunjuk singkat yang bikin curiga dan ngakak bareng!",
     playStyle: "team",
     minPlayers: 3,
     maxPlayers: 12,
@@ -45,7 +45,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "wordspam",
     name: "Wordspam",
     description:
-      "Adu cepat spam tebakan kata rahasia di mode Reveal atau Anagram. Hati-hati, meniru tebakan lawan kena penalti -3 poin!",
+      "Adu cepat menebak kata rahasia sebelum yang lain! Makin cepat menebak makin besar poinnya—asal jangan nyontek jawaban teman!",
     playStyle: "ffa",
     minPlayers: 2,
     maxPlayers: 12,
@@ -57,7 +57,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "uno",
     name: "UNO",
     description:
-      "Adu cepat menghabiskan kartu dengan kombinasi warna, aksi Skip dan Reverse, serta tumpuk +2/+4.",
+      "Habiskan kartumu paling cepat dan kerjai temanmu dengan kartu aksi seru—jangan lupa teriak UNO!",
     playStyle: "ffa",
     minPlayers: 2,
     maxPlayers: 8,
@@ -69,7 +69,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "astronoise",
     name: "Astronoise",
     description:
-      "Teka-teki co-op asimetris berpasangan di bawah 1 timer global, koordinasikan suara di tengah keributan antar-skuad!",
+      "Kerja sama bareng partnermu memecahkan teka-teki seru sebelum waktu habis, sambil saling teriak di tengah keramaian!",
     playStyle: "team",
     minPlayers: 2,
     maxPlayers: 8,
@@ -81,7 +81,7 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     id: "tagdash",
     name: "Tagdash",
     description:
-      "Kejar-kejaran top-down + dash di arena portrait! Pilih mode Jangan Meledak, Rebutan Bendera, atau Penyakit Menular.",
+      "Lari, kejar, dan gocek temanmu di berbagai arena penuh kejutan! Mainkan Jangan Meledak, Rebutan Bendera, atau Penyakit Menular.",
     playStyle: "ffa",
     minPlayers: 2,
     maxPlayers: 8,

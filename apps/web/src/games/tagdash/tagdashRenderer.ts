@@ -1,5 +1,6 @@
 import type {
   ArenaColliderPart,
+  ArenaFallingRockPublic,
   ArenaIceZone,
   ArenaMovingCar,
   ArenaSlowZone,
@@ -19,7 +20,7 @@ export type AssetKey =
   | "wall-stone"
   | "wall-cyber";
 
-const ASSET_VERSION = "v4";
+const ASSET_VERSION = "v5";
 
 export const ASSET_URLS: Record<AssetKey, string> = {
   "map-garden": `/assets/tagdash/map-garden.jpg?${ASSET_VERSION}`,
@@ -455,12 +456,12 @@ export function drawSlowZone(
   ctx.save();
 
   if (sz.kind === "mud") {
-    // Outer wet damp dirt halo
+    // Outer soft sunlit damp dirt halo (brighter, warm clay-mud tone)
     traceOrganicBlob(ctx, sz.x, sz.y, sz.rx * 1.07, sz.ry * 1.07, 13, 0.14, seed);
-    ctx.fillStyle = "rgba(74, 44, 18, 0.42)";
+    ctx.fillStyle = "rgba(154, 106, 58, 0.42)";
     ctx.fill();
 
-    // Main thick wet mud pit
+    // Main warm lighter wet mud pit
     traceOrganicBlob(ctx, sz.x, sz.y, sz.rx, sz.ry, 12, 0.15, seed + 3);
     const mudGrad = ctx.createRadialGradient(
       sz.x - sz.rx * 0.18,
@@ -470,25 +471,25 @@ export function drawSlowZone(
       sz.y,
       Math.max(sz.rx, sz.ry),
     );
-    mudGrad.addColorStop(0, "rgba(78, 44, 18, 0.94)");
-    mudGrad.addColorStop(0.62, "rgba(108, 64, 28, 0.90)");
-    mudGrad.addColorStop(1, "rgba(138, 86, 40, 0.80)");
+    mudGrad.addColorStop(0, "rgba(176, 122, 68, 0.90)");
+    mudGrad.addColorStop(0.62, "rgba(150, 100, 52, 0.88)");
+    mudGrad.addColorStop(1, "rgba(126, 80, 38, 0.80)");
     ctx.fillStyle = mudGrad;
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(58, 32, 12, 0.72)";
+    ctx.strokeStyle = "rgba(104, 64, 28, 0.65)";
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Deep muddy inner pool
-    traceOrganicBlob(ctx, sz.x + 3, sz.y + 2, sz.rx * 0.62, sz.ry * 0.58, 9, 0.14, seed + 9);
-    ctx.fillStyle = "rgba(54, 29, 10, 0.58)";
+    // Subtle warmer inner mud swirl
+    traceOrganicBlob(ctx, sz.x + 3, sz.y + 2, sz.rx * 0.6, sz.ry * 0.56, 9, 0.14, seed + 9);
+    ctx.fillStyle = "rgba(124, 78, 36, 0.44)";
     ctx.fill();
 
-    // Glossy wet surface highlights
+    // Sunlit wet clay reflection highlight
     ctx.beginPath();
-    ctx.ellipse(sz.x - sz.rx * 0.28, sz.y - sz.ry * 0.24, sz.rx * 0.22, sz.ry * 0.1, -0.35, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(214, 168, 120, 0.28)";
+    ctx.ellipse(sz.x - sz.rx * 0.26, sz.y - sz.ry * 0.22, sz.rx * 0.24, sz.ry * 0.11, -0.35, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(248, 220, 178, 0.36)";
     ctx.fill();
 
     // Scattered mud splatter droplets around the edge
@@ -497,11 +498,11 @@ export function drawSlowZone(
       const dist = 1.06 + seededRand(seed, i + 50) * 0.14;
       ctx.beginPath();
       ctx.arc(sz.x + Math.cos(a) * sz.rx * dist, sz.y + Math.sin(a) * sz.ry * dist, 3.5 + (i % 3), 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(92, 54, 22, 0.78)";
+      ctx.fillStyle = "rgba(148, 98, 50, 0.78)";
       ctx.fill();
     }
 
-    // Animated slow bubbling mud pockets
+    // Animated bubbling mud pockets
     for (let i = 0; i < 4; i++) {
       const bt = (nowPerf / 1450 + i * 0.25 + (seed % 7) * 0.11) % 1;
       const bx = sz.x + (seededRand(seed, i + 5) - 0.5) * sz.rx * 1.1;
@@ -509,7 +510,7 @@ export function drawSlowZone(
       const br = 2.5 + bt * 7;
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(218, 174, 122, ${(1 - bt) * 0.75})`;
+      ctx.strokeStyle = `rgba(245, 212, 166, ${(1 - bt) * 0.8})`;
       ctx.lineWidth = 1.8;
       ctx.stroke();
     }
@@ -570,7 +571,10 @@ export function drawSlowZone(
 
 /* ==================== GARDEN TRAMPOLINES & ICE ZONES ==================== */
 
-/** Bouncy Garden Trampoline: launches players far across the park! */
+/**
+ * Pinball-style Bouncy Spring Bumper (Garden): unmistakably signals
+ * "bump into this to ricochet/bounce outward in the opposite direction!"
+ */
 export function drawTrampoline(
   ctx: CanvasRenderingContext2D,
   tr: ArenaTrampoline,
@@ -578,67 +582,81 @@ export function drawTrampoline(
 ) {
   const { x: cx, y: cy, radius: r } = tr;
   const seed = tr.seed ?? 1;
-  const springPulse = 1 + Math.sin(nowPerf / 260 + seed) * 0.04;
+  const pulse = 1 + Math.sin(nowPerf / 210 + seed) * 0.055;
 
   ctx.save();
 
-  // Subtle rim shadow (low-profile bouncy pad, clearly distinguishable from tall walls)
+  // Outward kinetic pulse ring radiating softly around the bumper
+  const waveT = (nowPerf / 1000 + seed * 0.17) % 1;
   ctx.beginPath();
-  ctx.arc(cx + 2, cy + 4, r + 2, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(12, 32, 16, 0.36)";
+  ctx.arc(cx, cy, r * (1.02 + waveT * 0.34), 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(254, 240, 138, ${(1 - waveT) * 0.65})`;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  // Cast shadow beneath rubber bumper
+  ctx.beginPath();
+  ctx.arc(cx + 2, cy + 5, r + 2, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(15, 32, 16, 0.42)";
   ctx.fill();
 
-  // Outer galvanized steel frame ring
+  // Outer thick red-and-white elastic rubber bumper tire (segmented pinball bumper!)
+  const rubberR = r * pulse;
+  const segs = 8;
+  for (let i = 0; i < segs; i++) {
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, rubberR, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = i % 2 === 0 ? "#ef4444" : "#fffbeb";
+    ctx.fill();
+  }
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 1.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#cbd5e1";
+  ctx.arc(cx, cy, rubberR, 0, Math.PI * 2);
+  ctx.strokeStyle = "#7f1d1d";
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // Glossy raised golden-amber spring dome cap
+  const capR = rubberR * 0.68;
+  const capGrad = ctx.createRadialGradient(cx - capR * 0.3, cy - capR * 0.3, 2, cx, cy, capR);
+  capGrad.addColorStop(0, "#fef9c3");
+  capGrad.addColorStop(0.5, "#facc15");
+  capGrad.addColorStop(1, "#ea580c");
+  ctx.beginPath();
+  ctx.arc(cx, cy, capR, 0, Math.PI * 2);
+  ctx.fillStyle = capGrad;
   ctx.fill();
-  ctx.strokeStyle = "#334155";
+  ctx.strokeStyle = "#9a3412";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Bright colorful padded safety collar (vibrant lime-yellow / coral)
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.96, 0, Math.PI * 2);
-  ctx.fillStyle = seed % 2 === 0 ? "#22c55e" : "#f97316";
-  ctx.fill();
-
-  // Radial metallic springs connecting collar to elastic jump mat
-  ctx.strokeStyle = "#f8fafc";
-  ctx.lineWidth = 1.6;
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
+  // 4 crisp outward-pointing bounce chevrons (N/E/S/W) -> instantly communicates "repels outward!"
+  ctx.strokeStyle = "#7c2d12";
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const arrowDist = capR * 0.56;
+  const arrowSize = Math.max(3.5, capR * 0.22);
+  for (let i = 0; i < 4; i++) {
+    const ang = (i * Math.PI) / 2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(ang) * arrowDist, cy + Math.sin(ang) * arrowDist);
+    ctx.rotate(ang);
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r * 0.72), cy + Math.sin(a) * (r * 0.72));
-    ctx.lineTo(cx + Math.cos(a) * (r * 0.94), cy + Math.sin(a) * (r * 0.94));
+    ctx.moveTo(-arrowSize * 0.75, -arrowSize);
+    ctx.lineTo(arrowSize * 0.75, 0);
+    ctx.lineTo(-arrowSize * 0.75, arrowSize);
     ctx.stroke();
+    ctx.restore();
   }
 
-  // Dark elastic jump mat with subtle breathing bounce animation
+  // Glossy specular dot in center
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.72 * springPulse, 0, Math.PI * 2);
-  const matGrad = ctx.createRadialGradient(cx - 3, cy - 3, 2, cx, cy, r * 0.72);
-  matGrad.addColorStop(0, "#38bdf8");
-  matGrad.addColorStop(0.55, "#0284c7");
-  matGrad.addColorStop(1, "#0f172a");
-  ctx.fillStyle = matGrad;
-  ctx.fill();
-  ctx.strokeStyle = "#fef08a";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Animated expanding bounce target ring on jump mat
-  const ringT = (nowPerf / 900 + seed * 0.13) % 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * (0.2 + ringT * 0.45), 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(254, 240, 138, ${(1 - ringT) * 0.85})`;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // Center spring bullseye dot
-  ctx.beginPath();
-  ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-  ctx.fillStyle = "#fef08a";
+  ctx.arc(cx, cy, Math.max(3.5, capR * 0.18), 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
   ctx.fill();
 
   ctx.restore();
@@ -761,6 +779,157 @@ export function drawIceZone(
     ctx.lineTo(iz.x - 2, iz.y + 3);
     ctx.lineTo(iz.x + iz.rx * 0.4, iz.y - iz.ry * 0.1);
     ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/* ==================== TEMPLE FALLING BOULDERS (1.5S SHADOW -> GIANT IMPACT -> STUN) ==================== */
+
+/** Floor shadow telegraph drawn UNDER players during the 1.5-second warning + impact dust ring. */
+export function drawFallingRockShadow(
+  ctx: CanvasRenderingContext2D,
+  rock: ArenaFallingRockPublic,
+  nowPerf: number,
+) {
+  ctx.save();
+
+  if (rock.phase === "shadow") {
+    const t = rock.progress; // 0..1 over 1.5s
+    const urgent = t > 0.6;
+
+    // Outer exact impact radius danger ring
+    ctx.beginPath();
+    ctx.arc(rock.x, rock.y, rock.radius, 0, Math.PI * 2);
+    ctx.strokeStyle = urgent
+      ? Math.floor(nowPerf / 75) % 2 === 0
+        ? "rgba(239, 68, 68, 0.96)"
+        : "rgba(250, 204, 21, 0.95)"
+      : "rgba(153, 27, 27, 0.68)";
+    ctx.lineWidth = urgent ? 3.8 : 2.6;
+    ctx.setLineDash([9, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Growing dark boulder shadow as massive rock plummets from above
+    const shadowR = rock.radius * (0.36 + t * 0.64);
+    const shadowAlpha = 0.28 + t * 0.48;
+    const shadGrad = ctx.createRadialGradient(rock.x, rock.y, 4, rock.x, rock.y, shadowR);
+    shadGrad.addColorStop(0, `rgba(18, 10, 6, ${shadowAlpha})`);
+    shadGrad.addColorStop(0.75, `rgba(28, 16, 8, ${shadowAlpha * 0.85})`);
+    shadGrad.addColorStop(1, "rgba(28, 16, 8, 0)");
+    ctx.fillStyle = shadGrad;
+    ctx.beginPath();
+    ctx.arc(rock.x, rock.y, shadowR, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Impact crater & expanding sand dust shockwave
+    const t = rock.progress; // 0..1 over 0.65s
+    const fade = 1 - t;
+    const dustR = rock.radius * (0.95 + t * 0.85);
+    ctx.beginPath();
+    ctx.arc(rock.x, rock.y, dustR, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(245, 208, 140, ${fade * 0.9})`;
+    ctx.lineWidth = Math.max(2, 9 * fade);
+    ctx.stroke();
+
+    // Ground impact cracks fading away
+    ctx.strokeStyle = `rgba(68, 38, 14, ${fade * 0.78})`;
+    ctx.lineWidth = 2.8;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + (rock.seed % 5) * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(rock.x, rock.y);
+      ctx.lineTo(rock.x + Math.cos(a) * rock.radius * 0.98, rock.y + Math.sin(a) * rock.radius * 0.98);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/** Massive falling temple boulder drawn ABOVE players as it drops fast and shatters on impact. */
+export function drawFallingRockBoulder(
+  ctx: CanvasRenderingContext2D,
+  rock: ArenaFallingRockPublic,
+) {
+  ctx.save();
+
+  const drawBoulderBody = (cx: number, cy: number, r: number) => {
+    traceRockPolygon(ctx, cx, cy, r, 10, rock.seed);
+    const rockGrad = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, 6, cx, cy, r);
+    rockGrad.addColorStop(0, "#f8e0b5");
+    rockGrad.addColorStop(0.5, "#bd8746");
+    rockGrad.addColorStop(0.85, "#784c1e");
+    rockGrad.addColorStop(1, "#45270c");
+    ctx.fillStyle = rockGrad;
+    ctx.fill();
+    ctx.strokeStyle = "#2c1706";
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Carved stone bevel facet & weathered temple cracks so the huge boulder looks chunky & heavy
+    ctx.strokeStyle = "rgba(59, 34, 10, 0.55)";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.42, cy - r * 0.12);
+    ctx.lineTo(cx - r * 0.06, cy + r * 0.08);
+    ctx.lineTo(cx + r * 0.36, cy - r * 0.18);
+    ctx.moveTo(cx - r * 0.06, cy + r * 0.08);
+    ctx.lineTo(cx + r * 0.14, cy + r * 0.46);
+    ctx.stroke();
+
+    // Sunlit top-left specular stone highlight
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.28, cy - r * 0.3, r * 0.26, r * 0.14, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 247, 224, 0.32)";
+    ctx.fill();
+  };
+
+  if (rock.phase === "shadow") {
+    // Plummet fast from overhead during the final 26% (~0.39s) before impact
+    if (rock.progress < 0.74) {
+      ctx.restore();
+      return;
+    }
+    const fallT = (rock.progress - 0.74) / 0.26; // 0..1
+    const dropOffset = (1 - fallT * fallT * fallT) * 280;
+    const scale = 1.24 - fallT * 0.24;
+    const r = rock.radius * 0.98 * scale;
+    const cy = rock.y - dropOffset;
+
+    ctx.globalAlpha = Math.min(1, fallT * 3.0);
+    drawBoulderBody(rock.x, cy, r);
+  } else {
+    // Impact: massive boulder slams down then breaks into flying sandstone chunks!
+    const t = rock.progress;
+    const alpha = Math.max(0, 1 - t * 1.15);
+
+    if (t < 0.45) {
+      const smashScale = 1 + Math.sin((t / 0.45) * Math.PI) * 0.08;
+      const r = rock.radius * 0.98 * smashScale;
+      ctx.globalAlpha = Math.max(0, 1 - t / 0.45);
+      drawBoulderBody(rock.x, rock.y, r);
+    }
+
+    // Shattering stone debris chunks flying outward
+    if (alpha > 0.02) {
+      ctx.globalAlpha = alpha;
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + (rock.seed % 7) * 0.3;
+        const dist = rock.radius * (0.38 + t * 1.15);
+        const cx = rock.x + Math.cos(a) * dist;
+        const cy = rock.y + Math.sin(a) * dist - Math.sin(t * Math.PI) * 24;
+        const cr = (9 + (i % 3) * 4) * (1 - t * 0.52);
+        traceRockPolygon(ctx, cx, cy, cr, 6, rock.seed + i * 13);
+        ctx.fillStyle = i % 2 === 0 ? "#d6a564" : "#8c5c28";
+        ctx.fill();
+        ctx.strokeStyle = "#45270b";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
   }
 
   ctx.restore();
@@ -1190,13 +1359,14 @@ export function drawThemedObstacle(
     }
 
     case "fountain_garden": {
-      // Flanking mossy rocks first
+      // Solid octagonal stone garden flowerbed monument flanked by mossy boulders
+      // (static stone + foliage so it never looks like an interactive water/action pad!)
       parts.slice(1).forEach((rp, idx) => {
         const rx = rp.x + rp.w / 2;
         const ry = rp.y + rp.h / 2;
         const rr = rp.w / 2;
         traceRockPolygon(ctx, rx + 3, ry + 6, rr, 7, seed + idx * 9);
-        ctx.fillStyle = "rgba(12, 30, 16, 0.42)";
+        ctx.fillStyle = "rgba(12, 30, 16, 0.44)";
         ctx.fill();
         traceRockPolygon(ctx, rx, ry, rr, 7, seed + idx * 9);
         ctx.fillStyle = "#94a3b8";
@@ -1211,41 +1381,51 @@ export function drawThemedObstacle(
       const cy = main.y + main.h / 2;
       const r = main.w / 2;
 
-      ctx.beginPath();
-      ctx.arc(cx + 4, cy + 8, r + 2, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(10, 28, 16, 0.46)";
+      // Heavy octagonal shadow
+      traceRegularPolygon(ctx, cx + 5, cy + 8, r + 2, 8, Math.PI / 8);
+      ctx.fillStyle = "rgba(10, 28, 14, 0.48)";
       ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = "#e2e8f0";
+
+      // Solid stepped brick-stone planter rim
+      traceRegularPolygon(ctx, cx, cy + 2, r, 8, Math.PI / 8);
+      ctx.fillStyle = "#64748b";
+      ctx.fill();
+      traceRegularPolygon(ctx, cx, cy - 1, r * 0.96, 8, Math.PI / 8);
+      ctx.fillStyle = "#cbd5e1";
       ctx.fill();
       ctx.strokeStyle = "#334155";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      const basinGrad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, r * 0.74);
-      basinGrad.addColorStop(0, "#67e8f9");
-      basinGrad.addColorStop(0.7, "#0284c7");
-      basinGrad.addColorStop(1, "#0c4a6e");
-      ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.74, 0, Math.PI * 2);
-      ctx.fillStyle = basinGrad;
+      // Earthy planter bed + lush decorative topiary bush & flowers
+      traceRegularPolygon(ctx, cx, cy - 1, r * 0.74, 8, Math.PI / 8);
+      ctx.fillStyle = "#6b4423";
       ctx.fill();
 
-      const sprayR = r * (0.28 + ((nowPerf / 600) % 1) * 0.36);
-      ctx.beginPath();
-      ctx.arc(cx, cy, sprayR, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-      ctx.lineWidth = 2;
+      traceOrganicBlob(ctx, cx, cy - 2, r * 0.68, r * 0.68, 9, 0.1, seed);
+      ctx.fillStyle = patterns.hedge ?? "#2e6b34";
+      ctx.fill();
+      ctx.strokeStyle = "#14532d";
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
+      // Carved stone sundial / finial pillar in the middle + floral accents
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.32, 0, Math.PI * 2);
-      ctx.fillStyle = "#f8fafc";
+      ctx.arc(cx, cy - 2, r * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = "#e2e8f0";
       ctx.fill();
       ctx.strokeStyle = "#475569";
       ctx.lineWidth = 1.8;
       ctx.stroke();
+
+      const blooms = ["#fda4af", "#fef08a", "#ffffff", "#f472b6"];
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + Math.PI / 4;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * r * 0.48, cy - 2 + Math.sin(a) * r * 0.48, 3, 0, Math.PI * 2);
+        ctx.fillStyle = blooms[i]!;
+        ctx.fill();
+      }
       break;
     }
 
@@ -1859,53 +2039,60 @@ export function drawThemedObstacle(
     }
 
     case "twin_reactor": {
+      // Heavy industrial twin fuel-cell silos joined by steel girder (static, solid — not portal-like!)
       const circles = parts.filter((p) => p.shape === "circle");
       const bridge = parts.find((p) => p.shape === "rect");
-      const spin = nowPerf / 480 + seed;
-      const pulse = 1 + Math.sin(nowPerf / 180 + seed) * 0.08;
 
       if (bridge) {
-        drawRoundedRect(ctx, bridge.x + 3, bridge.y + 6, bridge.w, bridge.h, 4);
+        drawRoundedRect(ctx, bridge.x + 4, bridge.y + 7, bridge.w, bridge.h, 4);
         ctx.fillStyle = "rgba(4, 7, 20, 0.62)";
         ctx.fill();
         drawRoundedRect(ctx, bridge.x, bridge.y, bridge.w, bridge.h, 4);
-        ctx.fillStyle = "#1e2a4a";
+        ctx.fillStyle = "#334155";
         ctx.fill();
-        ctx.strokeStyle = "#38e8ff";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.2;
         ctx.stroke();
+        // Ribbed steel cross-braces on girder
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(bridge.x + 3, bridge.y + bridge.h / 2 - 2, bridge.w - 6, 4);
       }
 
       for (const c of circles) {
         const cx = c.x + c.w / 2;
         const cy = c.y + c.h / 2;
         const cr = c.w / 2;
-        ctx.beginPath();
-        ctx.arc(cx + 4, cy + 7, cr + 1, 0, Math.PI * 2);
+        traceRegularPolygon(ctx, cx + 4, cy + 7, cr + 1, 8, Math.PI / 8);
         ctx.fillStyle = "rgba(4, 7, 20, 0.66)";
         ctx.fill();
-        ctx.beginPath();
-        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-        ctx.fillStyle = "#1e2a4a";
+
+        traceRegularPolygon(ctx, cx, cy, cr, 8, Math.PI / 8);
+        const siloGrad = ctx.createLinearGradient(cx - cr, cy - cr, cx + cr, cy + cr);
+        siloGrad.addColorStop(0, "#64748b");
+        siloGrad.addColorStop(0.55, "#475569");
+        siloGrad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = siloGrad;
         ctx.fill();
-        ctx.strokeStyle = "#56b7ff";
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, cr * 0.64 * pulse);
-        coreGrad.addColorStop(0, "#ffffff");
-        coreGrad.addColorStop(0.42, "#38e8ff");
-        coreGrad.addColorStop(0.85, "#6366f1");
-        coreGrad.addColorStop(1, "#1e1b4b");
+        // Recessed heavy bolted hatch cap
         ctx.beginPath();
-        ctx.arc(cx, cy, cr * 0.62, 0, Math.PI * 2);
-        ctx.fillStyle = coreGrad;
+        ctx.arc(cx, cy, cr * 0.56, 0, Math.PI * 2);
+        ctx.fillStyle = "#334155";
         ctx.fill();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
 
-        ctx.strokeStyle = "#e0f2fe";
-        ctx.lineWidth = 2;
+        // Small static industrial amber pressure cap
         ctx.beginPath();
-        ctx.arc(cx, cy, cr * 0.45, spin, spin + Math.PI * 1.2);
+        ctx.arc(cx, cy, cr * 0.22, 0, Math.PI * 2);
+        ctx.fillStyle = "#d97706";
+        ctx.fill();
+        ctx.strokeStyle = "#451a03";
+        ctx.lineWidth = 1.3;
         ctx.stroke();
       }
       break;
@@ -1974,70 +2161,51 @@ export function drawThemedObstacle(
 
     case "radar_array":
     default: {
-      const dish = parts[0]!;
-      const pod = parts[1];
-      const dx = dish.x + dish.w / 2;
-      const dy = dish.y + dish.h / 2;
-      const dr = dish.w / 2;
+      // Heavy solid octagonal steel hull storage drums / thruster blocks
+      // (zero sweeping radar beams or blinking lights so it unmistakably reads as a solid wall!)
+      parts.forEach((part, idx) => {
+        const px = part.x + part.w / 2;
+        const py = part.y + part.h / 2;
+        const pr = part.w / 2;
 
-      ctx.beginPath();
-      ctx.arc(dx + 4, dy + 7, dr, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(4, 7, 20, 0.64)";
-      ctx.fill();
+        // Cast heavy 3D shadow
+        traceRegularPolygon(ctx, px + 4, py + 7, pr + 1, 6, Math.PI / 6);
+        ctx.fillStyle = "rgba(4, 7, 18, 0.66)";
+        ctx.fill();
 
-      const dishGrad = ctx.createRadialGradient(dx - dr * 0.3, dy - dr * 0.3, 3, dx, dy, dr);
-      dishGrad.addColorStop(0, "#e2e8f0");
-      dishGrad.addColorStop(0.65, "#94a3b8");
-      dishGrad.addColorStop(1, "#475569");
-      ctx.beginPath();
-      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
-      ctx.fillStyle = dishGrad;
-      ctx.fill();
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
+        // Dark armored base skirt
+        traceRegularPolygon(ctx, px, py + 2, pr, 6, Math.PI / 6);
+        ctx.fillStyle = "#1e293b";
+        ctx.fill();
 
-      ctx.strokeStyle = "rgba(30, 41, 59, 0.42)";
-      ctx.lineWidth = 1.5;
-      for (let i = 0; i < 4; i++) {
-        const a = (i * Math.PI) / 4;
-        ctx.beginPath();
-        ctx.moveTo(dx - Math.cos(a) * dr * 0.88, dy - Math.sin(a) * dr * 0.88);
-        ctx.lineTo(dx + Math.cos(a) * dr * 0.88, dy + Math.sin(a) * dr * 0.88);
+        // Brushed titanium hexagonal armor block top
+        traceRegularPolygon(ctx, px, py - 1, pr * 0.94, 6, Math.PI / 6);
+        const steelGrad = ctx.createLinearGradient(px - pr, py - pr, px + pr, py + pr);
+        steelGrad.addColorStop(0, idx === 0 ? "#7c8ea8" : "#64748b");
+        steelGrad.addColorStop(0.5, "#475569");
+        steelGrad.addColorStop(1, "#273449");
+        ctx.fillStyle = steelGrad;
+        ctx.fill();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.4;
         ctx.stroke();
-      }
-      const ping = Math.floor(nowPerf / 380 + seed) % 2 === 0;
-      ctx.beginPath();
-      ctx.arc(dx, dy, 4.8, 0, Math.PI * 2);
-      ctx.fillStyle = ping ? "#ff5ca8" : "#831843";
-      ctx.fill();
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
 
-      if (pod) {
-        const px = pod.x + pod.w / 2;
-        const py = pod.y + pod.h / 2;
-        const pr = pod.w / 2;
-        ctx.beginPath();
-        ctx.arc(px + 3, py + 6, pr, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(4, 7, 20, 0.6)";
+        // Inner armored hatch plate + muted industrial stripe
+        traceRegularPolygon(ctx, px, py - 1, pr * 0.58, 6, Math.PI / 6);
+        ctx.fillStyle = "#2b384d";
         ctx.fill();
-        ctx.beginPath();
-        ctx.arc(px, py, pr, 0, Math.PI * 2);
-        ctx.fillStyle = "#2b3b68";
-        ctx.fill();
-        ctx.strokeStyle = "#38e8ff";
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Cross-bolted reinforcement bar across steel drum
+        ctx.strokeStyle = "#94a3b8";
         ctx.lineWidth = 2.2;
-        ctx.stroke();
-        const sweep = (nowPerf / 600 + seed) % (Math.PI * 2);
-        ctx.strokeStyle = "#a5f3fc";
-        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px + Math.cos(sweep) * pr * 0.72, py + Math.sin(sweep) * pr * 0.72);
+        ctx.moveTo(px - pr * 0.36, py - 1);
+        ctx.lineTo(px + pr * 0.36, py - 1);
         ctx.stroke();
-      }
+      });
       break;
     }
 

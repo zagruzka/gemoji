@@ -3,7 +3,7 @@ import type { AvatarId } from "@gemoji/shared";
 import { z } from "zod";
 
 export const ARENA_WIDTH = 540;
-export const ARENA_HEIGHT = 700;
+export const ARENA_HEIGHT = 840;
 export const PLAYER_RADIUS = 19;
 export const TAGDASH_TICK_MS = 50; // 20 Hz server simulation
 
@@ -157,6 +157,31 @@ export interface ArenaMovingCar {
   color: "red" | "blue" | "yellow" | "teal" | "orange";
 }
 
+export type FallingRockPhase = "shadow" | "impact";
+
+export interface ArenaFallingRockInternal {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  phase: FallingRockPhase;
+  spawnedAt: number;
+  impactAt: number;
+  endsAt: number;
+  seed: number;
+}
+
+export interface ArenaFallingRockPublic {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  phase: FallingRockPhase;
+  /** 0..1 within current phase (shadow countdown 0->1 over 1.5s, impact crumble 0->1 over 0.65s) */
+  progress: number;
+  seed: number;
+}
+
 export interface TagdashMapDef {
   id: TagdashMapId;
   name: string;
@@ -200,6 +225,7 @@ export interface TagdashPlayerInternal {
   tagImmuneUntil: number;
   stunUntil: number;
   carHitImmuneUntil: number;
+  rockHitImmuneUntil: number;
   iceFallImmuneUntil: number;
   lastSafeX: number;
   lastSafeY: number;
@@ -223,6 +249,8 @@ export type TagdashEventKind =
   | "portal"
   | "boost"
   | "car_hit"
+  | "rock_impact"
+  | "rock_hit"
   | "ice_crack"
   | "ice_break"
   | "ice_fall";
@@ -247,6 +275,9 @@ export interface TagdashState extends BaseGameState {
   trampolines: ArenaTrampoline[];
   iceZones: ArenaIceZone[];
   movingCars: ArenaMovingCar[];
+  fallingRocks: ArenaFallingRockInternal[];
+  nextFallingRockAt: number | null;
+  fallingRockSeq: number;
   nextQuicksandShiftAt: number | null;
   quicksandShiftSeq: number;
   startedAt: number;
@@ -308,6 +339,7 @@ export interface TagdashPlayerView {
   trampolines: ArenaTrampoline[];
   iceZones: ArenaIceZone[];
   movingCars: ArenaMovingCar[];
+  fallingRocks: ArenaFallingRockPublic[];
   serverTime: number;
   countdownRemainingMs: number | null;
   matchRemainingMs: number | null;

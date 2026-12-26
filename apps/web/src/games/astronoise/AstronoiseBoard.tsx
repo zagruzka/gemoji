@@ -276,7 +276,7 @@ export function AstronoiseBoard({
                 Main Lagi
               </GameButton>
               <GameButton variant="cyan" size="md" fullWidth onClick={onReturnLobby}>
-                Ke Lobby
+                Lobby
               </GameButton>
             </div>
           ) : (

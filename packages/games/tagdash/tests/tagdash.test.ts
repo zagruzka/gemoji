@@ -26,7 +26,7 @@ function makePlayers(count: number): Player[] {
 describe("tagdash game engine", () => {
   test("Bomb mode: countdown -> playing with configurable bombDurationSec, bomb pass, detonation, and silent game-over input", () => {
     expect(ARENA_WIDTH).toBe(540);
-    expect(ARENA_HEIGHT).toBe(700);
+    expect(ARENA_HEIGHT).toBe(840);
     expect(PLAYER_RADIUS).toBe(19);
 
     const players = makePlayers(2);
@@ -176,7 +176,7 @@ describe("tagdash game engine", () => {
     expect(gardenState.speedPads.length).toBe(0);
     expect(gardenState.movingCars.length).toBe(0);
     expect(gardenState.slowZones.length).toBeGreaterThanOrEqual(2);
-    expect(gardenState.trampolines.length).toBeGreaterThanOrEqual(3);
+    expect(gardenState.trampolines.length).toBeGreaterThanOrEqual(5);
     const mud = gardenState.slowZones[0]!;
     expect(mud.kind).toBe("mud");
     expect(mud.rx).toBeGreaterThanOrEqual(60);
@@ -256,6 +256,26 @@ describe("tagdash game engine", () => {
     onTagdashTick(templeState, shiftAt + 1300, 50);
     expect(templeState.slowZones.every((z) => z.state === "active")).toBe(true);
 
+    // Temple falling boulders: 3 giant rocks, 1.5s shadow -> impact -> STUN player caught underneath!
+    templeState.fallingRocks = [];
+    tp.stunUntil = 0;
+    tp.rockHitImmuneUntil = 0;
+    const rockSpawnAt = templeState.nextFallingRockAt! + 10;
+    onTagdashTick(templeState, rockSpawnAt, 50);
+    expect(templeState.fallingRocks.length).toBe(3);
+    const rock = templeState.fallingRocks[0]!;
+    expect(rock.phase).toBe("shadow");
+    expect(rock.impactAt - rock.spawnedAt).toBe(1500);
+    expect(rock.radius).toBeGreaterThanOrEqual(56);
+    tp.x = rock.x;
+    tp.y = rock.y;
+    onTagdashTick(templeState, rock.impactAt + 10, 50);
+    expect(rock.phase).toBe("impact");
+    expect(tp.stunUntil).toBeGreaterThan(rock.impactAt);
+    expect(templeState.events.some((e) => e.kind === "rock_hit")).toBe(true);
+    onTagdashTick(templeState, rock.endsAt + 10, 50);
+    expect(templeState.fallingRocks.some((r) => r.id === rock.id)).toBe(false);
+
     // 4. SPACE: Portals + Speed Pads + 5s Dash cooldown
     let spaceState = onTagdashTick(
       tagdashGameModule.init(
@@ -304,7 +324,7 @@ describe("tagdash game engine", () => {
       4000,
       50,
     ).state;
-    expect(iceState.iceZones.length).toBeGreaterThanOrEqual(10);
+    expect(iceState.iceZones.length).toBeGreaterThanOrEqual(12);
     expect(iceState.iceZones[0]!.rx).toBeGreaterThanOrEqual(38);
     const ip = iceState.players[0]!;
     // Even at spawn corner (outside thin-ice patches), surface is slippery!

@@ -498,52 +498,26 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               value={remainingSec === null ? "∞" : `${remainingSec}d`}
             />
           )}
-        </div>
 
-        <div className="relative flex items-center gap-1.5">
           {gameView?.gameId === "tagdash" &&
             (() => {
               const td = gameView.view as TagdashPlayerView;
-              if (td.phase !== "PLAYING") return null;
-              const bombSec =
-                td.bombRemainingMs !== null ? Math.ceil(td.bombRemainingMs / 1000) : null;
+              // Mode Bom (Jangan Meledak) tidak perlu HUD atas; Rebutan Bendera & Penyakit Menular cukup timer di kiri atas
+              if (td.phase !== "PLAYING" || td.mode === "bomb") return null;
               const matchSec =
                 td.matchRemainingMs !== null ? Math.ceil(td.matchRemainingMs / 1000) : null;
-              const flagLeader =
-                td.mode === "flag"
-                  ? [...td.players].sort((a, b) => b.score - a.score)[0]
-                  : null;
-
-              if (td.mode === "bomb") {
-                return (
-                  <HudPill
-                    accent={bombSec !== null && bombSec <= 5 ? "pink" : "gold"}
-                    icon={<span className="text-xs leading-none">💣</span>}
-                    label="Bom"
-                    value={bombSec !== null ? `${bombSec}d` : "..."}
-                  />
-                );
-              }
-              if (td.mode === "flag") {
-                return (
-                  <HudPill
-                    accent="cyan"
-                    icon={<ClockIcon className="h-3.5 w-3.5" />}
-                    label={`${flagLeader ? Math.floor(flagLeader.score) : 0}/${td.flagTargetScore}`}
-                    value={`${matchSec ?? 0}d`}
-                  />
-                );
-              }
               return (
                 <HudPill
-                  accent="pink"
+                  accent={matchSec !== null && matchSec <= 10 ? "pink" : td.mode === "flag" ? "cyan" : "green"}
                   icon={<ClockIcon className="h-3.5 w-3.5" />}
                   label="Waktu"
                   value={`${matchSec ?? 0}d`}
                 />
               );
             })()}
+        </div>
 
+        <div className="relative flex items-center gap-1.5">
           {room && room.status !== "LOBBY" && (
             <IconButton
               tone="red"
@@ -1057,7 +1031,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
               <p>
                 <strong>Taman Rimbun:</strong> kubangan lumpur besar &amp; trampolin yang memantul balik.{" "}
                 <strong>Plaza Metro:</strong> jalanan ramai mobil melaju yang bikin stun.{" "}
-                <strong>Kuil Emas:</strong> labirin batu &amp; pasir hisap yang menarik ke tengah.{" "}
+                <strong>Kuil Emas:</strong> labirin batu, pasir hisap yang menarik ke tengah, &amp; batu jatuh dari langit yang bikin stun.{" "}
                 <strong>Orbit Nova:</strong> portal teleportasi &amp; jalur speed up.{" "}
                 <strong>Danau Beku:</strong> seluruh permukaan licin dengan es tipis yang retak, bolong, lalu beku lagi!
               </p>

@@ -15,26 +15,26 @@ import {
 } from "./state";
 
 const STANDARD_SPAWNS: Array<{ x: number; y: number }> = [
-  { x: 66, y: 70 },
-  { x: ARENA_WIDTH - 66, y: 70 },
-  { x: 66, y: ARENA_HEIGHT - 70 },
-  { x: ARENA_WIDTH - 66, y: ARENA_HEIGHT - 70 },
-  { x: ARENA_WIDTH / 2 - 74, y: 64 },
-  { x: ARENA_WIDTH / 2 + 74, y: ARENA_HEIGHT - 64 },
-  { x: 60, y: ARENA_HEIGHT / 2 - 74 },
-  { x: ARENA_WIDTH - 60, y: ARENA_HEIGHT / 2 + 74 },
+  { x: 66, y: 74 },
+  { x: ARENA_WIDTH - 66, y: 74 },
+  { x: 66, y: ARENA_HEIGHT - 74 },
+  { x: ARENA_WIDTH - 66, y: ARENA_HEIGHT - 74 },
+  { x: ARENA_WIDTH / 2 - 74, y: 68 },
+  { x: ARENA_WIDTH / 2 + 74, y: ARENA_HEIGHT - 68 },
+  { x: 60, y: ARENA_HEIGHT / 2 - 90 },
+  { x: ARENA_WIDTH - 60, y: ARENA_HEIGHT / 2 + 90 },
 ];
 
-// Dedicated Temple Labyrinth cell-center spawns so players never spawn inside maze walls!
+// Dedicated Temple Labyrinth cell-center spawns (5x7 grid on 540x840) so players never spawn inside maze walls!
 const TEMPLE_MAZE_SPAWNS: Array<{ x: number; y: number }> = [
-  { x: 90, y: 100 },
-  { x: 450, y: 100 },
-  { x: 90, y: 600 },
-  { x: 450, y: 600 },
-  { x: 270, y: 100 },
-  { x: 270, y: 600 },
-  { x: 90, y: 300 },
-  { x: 450, y: 400 },
+  { x: 90, y: 102 },
+  { x: 450, y: 102 },
+  { x: 90, y: 738 },
+  { x: 450, y: 738 },
+  { x: 270, y: 102 },
+  { x: 270, y: 738 },
+  { x: 90, y: 420 },
+  { x: 450, y: 420 },
 ];
 
 export const TAGDASH_MAPS: Record<TagdashMapId, TagdashMapDef> = {
@@ -46,7 +46,7 @@ export const TAGDASH_MAPS: Record<TagdashMapId, TagdashMapDef> = {
     portals: [],
     speedPads: [],
     slowZones: [{ id: "sl_g1", x: 150, y: 350, rx: 68, ry: 52, kind: "mud", state: "active", seed: 1 }],
-    trampolines: [{ id: "tr_g1", x: ARENA_WIDTH - 140, y: 220, radius: 22, seed: 1 }],
+    trampolines: [{ id: "tr_g1", x: ARENA_WIDTH - 140, y: 220, radius: 30, seed: 1 }],
     iceZones: [],
     spawns: STANDARD_SPAWNS,
     flagSpawn: { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2 },
@@ -85,38 +85,38 @@ export const TAGDASH_MAPS: Record<TagdashMapId, TagdashMapDef> = {
     description: "Stasiun luar angkasa dengan 2 pasang portal teleportasi, jalur hyper-boost, & reaktor kembar!",
     walls: [],
     portals: [
-      { id: "p_c1", pairId: "p_c2", x: 48, y: 184, radius: 24, color: "cyan" },
+      { id: "p_c1", pairId: "p_c2", x: 48, y: 220, radius: 24, color: "cyan" },
       {
         id: "p_c2",
         pairId: "p_c1",
         x: ARENA_WIDTH - 48,
-        y: ARENA_HEIGHT - 184,
+        y: ARENA_HEIGHT - 220,
         radius: 24,
         color: "cyan",
       },
-      { id: "p_m1", pairId: "p_m2", x: ARENA_WIDTH - 48, y: 184, radius: 24, color: "magenta" },
+      { id: "p_m1", pairId: "p_m2", x: ARENA_WIDTH - 48, y: 220, radius: 24, color: "magenta" },
       {
         id: "p_m2",
         pairId: "p_m1",
         x: 48,
-        y: ARENA_HEIGHT - 184,
+        y: ARENA_HEIGHT - 220,
         radius: 24,
         color: "magenta",
       },
     ],
     speedPads: [
-      { id: "sp_top", x: ARENA_WIDTH / 2 - 46, y: 120, w: 92, h: 28, dirX: 0, dirY: 1 },
+      { id: "sp_top", x: ARENA_WIDTH / 2 - 46, y: 132, w: 92, h: 28, dirX: 0, dirY: 1 },
       {
         id: "sp_bot",
         x: ARENA_WIDTH / 2 - 46,
-        y: ARENA_HEIGHT - 148,
+        y: ARENA_HEIGHT - 160,
         w: 92,
         h: 28,
         dirX: 0,
         dirY: -1,
       },
-      { id: "sp_left", x: 56, y: ARENA_HEIGHT / 2 - 44, w: 28, h: 88, dirX: 0, dirY: 1 },
-      { id: "sp_right", x: ARENA_WIDTH - 84, y: ARENA_HEIGHT / 2 - 44, w: 28, h: 88, dirX: 0, dirY: -1 },
+      { id: "sp_left", x: 56, y: ARENA_HEIGHT / 2 - 48, w: 28, h: 96, dirX: 0, dirY: 1 },
+      { id: "sp_right", x: ARENA_WIDTH - 84, y: ARENA_HEIGHT / 2 - 48, w: 28, h: 96, dirX: 0, dirY: -1 },
     ],
     slowZones: [],
     trampolines: [],
@@ -523,11 +523,11 @@ function buildComplexObstacle(
 /* ==================== TEMPLE TRUE LABYRINTH GENERATOR ==================== */
 
 const MAZE_COLS = 5;
-const MAZE_ROWS = 6;
+const MAZE_ROWS = 7;
 const MAZE_OFFSET_X = 45; // 45..495 -> 450px / 5 = 90px cell width
-const MAZE_OFFSET_Y = 50; // 50..650 -> 600px / 6 = 100px cell height
+const MAZE_OFFSET_Y = 49; // 49..791 -> 742px / 7 = 106px cell height (row 3 center = 420 = ARENA_HEIGHT/2!)
 const MAZE_CELL_W = 90;
-const MAZE_CELL_H = 100;
+const MAZE_CELL_H = 106;
 const MAZE_WALL_THICK = 16;
 
 /**
@@ -550,8 +550,8 @@ function generateTempleMazeWalls(rng: () => number): ArenaWall[] {
   const visited: boolean[][] = Array.from({ length: MAZE_ROWS }, () =>
     Array.from({ length: MAZE_COLS }, () => false),
   );
-  const stack: Array<[number, number]> = [[2, 2]];
-  visited[2]![2] = true;
+  const stack: Array<[number, number]> = [[2, 3]];
+  visited[3]![2] = true;
 
   while (stack.length > 0) {
     const [cx, cy] = stack[stack.length - 1]!;
@@ -574,7 +574,7 @@ function generateTempleMazeWalls(rng: () => number): ArenaWall[] {
     stack.push([nx, ny]);
   }
 
-  // 2. Open center flag chamber slightly (wall right across (270, 350) between (2,2) and (2,3))
+  // 2. Open an extra doorway into the central flag chamber (2, 3) for exciting flank access
   hWalls[2]![2] = false;
 
   // 3. Braid ~22% of remaining walls so chases always have clever flank loops (not 1-way dead-ends)
@@ -644,7 +644,7 @@ function generateTempleMazeWalls(rng: () => number): ArenaWall[] {
   // Add 4 decorative outer maze teeth along the sides to make outer loops feel woven into the temple
   const sideTeeth: ArenaColliderPart[] = [
     { shape: "rect", x: 0, y: MAZE_OFFSET_Y + 2 * MAZE_CELL_H - 8, w: 46, h: 16 },
-    { shape: "rect", x: ARENA_WIDTH - 46, y: MAZE_OFFSET_Y + 4 * MAZE_CELL_H - 8, w: 46, h: 16 },
+    { shape: "rect", x: ARENA_WIDTH - 46, y: MAZE_OFFSET_Y + 5 * MAZE_CELL_H - 8, w: 46, h: 16 },
     { shape: "rect", x: MAZE_OFFSET_X + 1 * MAZE_CELL_W - 8, y: 0, w: 16, h: 48 },
     { shape: "rect", x: MAZE_OFFSET_X + 4 * MAZE_CELL_W - 8, y: ARENA_HEIGHT - 48, w: 16, h: 48 },
   ];
@@ -668,50 +668,50 @@ const MAP_COMPLEX_POOLS: Record<
   { min: number; max: number; kinds: WeightedKind[] }
 > = {
   garden: {
-    min: 10,
-    max: 13,
+    min: 12,
+    max: 15,
     kinds: [
-      { kind: "hedge_l", weight: 2.8, maxCount: 3 },
-      { kind: "tree_cluster", weight: 2.8, maxCount: 3 },
+      { kind: "hedge_l", weight: 2.8, maxCount: 4 },
+      { kind: "tree_cluster", weight: 2.8, maxCount: 4 },
       { kind: "bench_corner", weight: 2.2, maxCount: 3 },
-      { kind: "picnic_set", weight: 2.1, maxCount: 2 },
+      { kind: "picnic_set", weight: 2.1, maxCount: 3 },
       { kind: "gazebo", weight: 1.7, maxCount: 2 },
       { kind: "fountain_garden", weight: 1.4, maxCount: 1 },
       { kind: "rock_cluster", weight: 2.2, maxCount: 3 },
     ],
   },
   city: {
-    min: 10,
-    max: 13,
+    min: 12,
+    max: 15,
     kinds: [
       { kind: "cafe_corner", weight: 2.6, maxCount: 3 },
       { kind: "construction_l", weight: 2.4, maxCount: 3 },
-      { kind: "plaza_planter", weight: 2.6, maxCount: 3 },
-      { kind: "bus_stop", weight: 2.0, maxCount: 2 },
+      { kind: "plaza_planter", weight: 2.6, maxCount: 4 },
+      { kind: "bus_stop", weight: 2.0, maxCount: 3 },
       { kind: "food_truck", weight: 1.9, maxCount: 2 },
       { kind: "parked_car", weight: 2.2, maxCount: 3 },
     ],
   },
   space: {
-    min: 10,
-    max: 13,
+    min: 12,
+    max: 15,
     kinds: [
-      { kind: "bulkhead_l", weight: 2.8, maxCount: 3 },
-      { kind: "bulkhead_t", weight: 2.1, maxCount: 2 },
+      { kind: "bulkhead_l", weight: 2.8, maxCount: 4 },
+      { kind: "bulkhead_t", weight: 2.1, maxCount: 3 },
       { kind: "twin_reactor", weight: 2.5, maxCount: 3 },
       { kind: "cargo_stack", weight: 2.5, maxCount: 3 },
-      { kind: "command_deck", weight: 2.2, maxCount: 2 },
+      { kind: "command_deck", weight: 2.2, maxCount: 3 },
       { kind: "radar_array", weight: 2.1, maxCount: 2 },
     ],
   },
   ice: {
-    min: 9,
-    max: 12,
+    min: 11,
+    max: 14,
     kinds: [
-      { kind: "ice_wall_l", weight: 2.8, maxCount: 3 },
+      { kind: "ice_wall_l", weight: 2.8, maxCount: 4 },
       { kind: "pine_cluster", weight: 2.7, maxCount: 3 },
       { kind: "igloo", weight: 2.1, maxCount: 2 },
-      { kind: "snow_fort", weight: 2.2, maxCount: 2 },
+      { kind: "snow_fort", weight: 2.2, maxCount: 3 },
       { kind: "ice_crystal", weight: 2.5, maxCount: 3 },
       { kind: "cabin_dock", weight: 1.9, maxCount: 2 },
     ],
@@ -809,12 +809,12 @@ export function createCityMovingCars(rng: () => number): ArenaMovingCar[] {
   const hOff2 = Math.round(rng() * 120);
 
   return [
-    // Vertical left lane (moving down) — 2 spaced cars
-    { id: "car_vd_1", x: cx - 34, y: 60 + vOff1, w: 30, h: 56, vx: 0, vy: 180, color: "red" },
-    { id: "car_vd_2", x: cx - 34, y: 460 + vOff1, w: 30, h: 56, vx: 0, vy: 180, color: "orange" },
-    // Vertical right lane (moving up) — 2 spaced cars
-    { id: "car_vu_1", x: cx + 34, y: 120 + vOff2, w: 30, h: 56, vx: 0, vy: -188, color: "blue" },
-    { id: "car_vu_2", x: cx + 34, y: 520 + vOff2, w: 30, h: 56, vx: 0, vy: -188, color: "yellow" },
+    // Vertical left lane (moving down) — 2 evenly spaced cars along 840px avenue
+    { id: "car_vd_1", x: cx - 34, y: 60 + vOff1, w: 30, h: 56, vx: 0, vy: 185, color: "red" },
+    { id: "car_vd_2", x: cx - 34, y: 480 + vOff1, w: 30, h: 56, vx: 0, vy: 185, color: "orange" },
+    // Vertical right lane (moving up) — 2 evenly spaced cars along 840px avenue
+    { id: "car_vu_1", x: cx + 34, y: 130 + vOff2, w: 30, h: 56, vx: 0, vy: -192, color: "blue" },
+    { id: "car_vu_2", x: cx + 34, y: 550 + vOff2, w: 30, h: 56, vx: 0, vy: -192, color: "yellow" },
     // Horizontal bottom lane (moving right) — 2 spaced cars
     { id: "car_hr_1", x: 50 + hOff1, y: cy + 34, w: 56, h: 30, vx: 172, vy: 0, color: "yellow" },
     { id: "car_hr_2", x: 375 + hOff1, y: cy + 34, w: 56, h: 30, vx: 172, vy: 0, color: "teal" },
@@ -834,11 +834,11 @@ export function generateTempleQuicksands(
   activatedAt: number,
   seqPrefix: number,
 ): ArenaSlowZone[] {
-  // Collect all maze cell centers except the 2 center flag cells
+  // Collect all maze cell centers except the center flag cell (2, 3)
   const cells: Array<{ x: number; y: number }> = [];
   for (let r = 0; r < MAZE_ROWS; r++) {
     for (let c = 0; c < MAZE_COLS; c++) {
-      if (c === 2 && (r === 2 || r === 3)) continue;
+      if (c === 2 && r === 3) continue;
       cells.push({
         x: Math.round(MAZE_OFFSET_X + (c + 0.5) * MAZE_CELL_W),
         y: Math.round(MAZE_OFFSET_Y + (r + 0.5) * MAZE_CELL_H),
@@ -1050,36 +1050,36 @@ export function generateMapLayout(
     }
     if (slowZones.length === 0) slowZones.push(...map.slowZones);
 
-    const targetTrampolines = 3 + (rng() < 0.5 ? 1 : 0);
-    for (let attempt = 0; attempt < 280 && trampolines.length < targetTrampolines; attempt++) {
-      const radius = 22;
-      const x = Math.round(62 + rng() * (ARENA_WIDTH - 124));
+    const targetTrampolines = 7 + (rng() < 0.5 ? 1 : 0);
+    for (let attempt = 0; attempt < 560 && trampolines.length < targetTrampolines; attempt++) {
+      const radius = 30;
+      const x = Math.round(64 + rng() * (ARENA_WIDTH - 128));
       const y = Math.round(74 + rng() * (ARENA_HEIGHT - 148));
-      if (Math.hypot(x - map.flagSpawn.x, y - map.flagSpawn.y) < 76) continue;
+      if (Math.hypot(x - map.flagSpawn.x, y - map.flagSpawn.y) < 74) continue;
       let bad = false;
       for (const sp of map.spawns) {
-        if (Math.hypot(x - sp.x, y - sp.y) < 62) {
+        if (Math.hypot(x - sp.x, y - sp.y) < 60) {
           bad = true;
           break;
         }
       }
       if (bad) continue;
       for (const w of walls) {
-        if (distancePointToWall(x, y, w) < radius + 16) {
+        if (distancePointToWall(x, y, w) < radius + 10) {
           bad = true;
           break;
         }
       }
       if (bad) continue;
       for (const m of slowZones) {
-        if (Math.hypot(x - m.x, y - m.y) < Math.max(m.rx, m.ry) + radius + 14) {
+        if (Math.hypot(x - m.x, y - m.y) < Math.max(m.rx, m.ry) + radius + 6) {
           bad = true;
           break;
         }
       }
       if (bad) continue;
       for (const tr of trampolines) {
-        if (Math.hypot(x - tr.x, y - tr.y) < 130) {
+        if (Math.hypot(x - tr.x, y - tr.y) < 98) {
           bad = true;
           break;
         }
@@ -1096,8 +1096,8 @@ export function generateMapLayout(
     }
     if (trampolines.length === 0) trampolines.push(...map.trampolines);
   } else if (mapId === "ice") {
-    // 11-14 wider randomized fragile thin-ice patches (crack -> long open hole -> refreeze!)
-    const targetPatches = 11 + Math.floor(rng() * 4);
+    // 13-16 wider randomized fragile thin-ice patches (crack -> long open hole -> refreeze!)
+    const targetPatches = 13 + Math.floor(rng() * 4);
     for (let attempt = 0; attempt < 680 && iceZones.length < targetPatches; attempt++) {
       const rx = Math.round(38 + rng() * 14);
       const ry = Math.round(32 + rng() * 12);

@@ -9,6 +9,8 @@ import {
   MAP_THEMES,
   createExplosionEffect,
   drawExplosionEffect,
+  drawFallingRockBoulder,
+  drawFallingRockShadow,
   drawIceZone,
   drawMovingCar,
   drawRoundedRect,
@@ -309,6 +311,11 @@ export function TagdashBoard({
         continue;
       }
 
+      if (ev.kind === "rock_impact") {
+        shakeUntilRef.current = Math.max(shakeUntilRef.current, nowPerf + 290);
+        continue;
+      }
+
       burstsRef.current.push({
         id: ev.id,
         x: ev.x,
@@ -514,6 +521,11 @@ export function TagdashBoard({
 
       for (const pad of curView.speedPads) {
         drawSpeedPad(ctx, pad, nowPerf);
+      }
+
+      // 2b. Temple Falling Rock Shadows (2s floor warning under players)
+      for (const rock of curView.fallingRocks ?? []) {
+        drawFallingRockShadow(ctx, rock, nowPerf);
       }
 
       for (const portal of curView.portals) {
@@ -938,19 +950,39 @@ export function TagdashBoard({
           ctx.fillStyle = "#fef08a";
           ctx.fillText(text, bx + 31, by + badgeH / 2 + 1);
         } else if (hasFlag) {
-          const badgeW = 46;
+          // Flag countdown counter right above flag holder's head (clean number, no "d")
+          const flagLeft = Math.max(0, Math.ceil(curView.flagTargetScore - p.score));
+          const urgent = flagLeft <= 5;
+          const text = `${flagLeft}`;
+          ctx.font = "900 17px sans-serif";
+          const textW = ctx.measureText(text).width;
+          const badgeW = Math.max(58, textW + 40);
           const badgeH = 30;
           const bx = Math.max(4, Math.min(W - badgeW - 4, rp.x - badgeW / 2));
-          const by = Math.max(4, drawY - drawnR - badgeH - 10);
+          const by = Math.max(4, drawY - drawnR - badgeH - 12);
 
-          drawRoundedRect(ctx, bx, by, badgeW, badgeH, 14);
-          ctx.fillStyle = "rgba(120, 53, 15, 0.9)";
+          drawRoundedRect(ctx, bx, by + 2, badgeW, badgeH, 15);
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.fill();
+
+          drawRoundedRect(ctx, bx, by, badgeW, badgeH, 15);
+          ctx.fillStyle = urgent
+            ? Math.floor(nowPerf / 120) % 2 === 0
+              ? "#ea580c"
+              : "#b45309"
+            : "#92400e";
           ctx.fill();
           ctx.strokeStyle = "#fde047";
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = 2.4;
           ctx.stroke();
 
-          drawIllustratedFlag(ctx, bx + badgeW / 2 - 1, by + badgeH / 2 + 3, 0.85, nowPerf);
+          drawIllustratedFlag(ctx, bx + 17, by + badgeH / 2 + 2, 0.78, nowPerf);
+
+          ctx.font = "900 17px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#fef08a";
+          ctx.fillText(text, bx + 28 + (badgeW - 32) / 2, by + badgeH / 2 + 1);
         } else if (isInfected) {
           const label = "☣ INFECTED";
           ctx.font = "900 12px sans-serif";
@@ -1017,6 +1049,11 @@ export function TagdashBoard({
         ctx.fillText(shortName, px + pillW / 2, py + pillH / 2 + 0.5);
 
         ctx.restore();
+      }
+
+      // 6b. Temple Falling Boulders (plummeting & smashing ABOVE players!)
+      for (const rock of curView.fallingRocks ?? []) {
+        drawFallingRockBoulder(ctx, rock);
       }
 
       // 7. Bomb Explosions
@@ -1143,14 +1180,18 @@ export function TagdashBoard({
     return (
       <div className="mx-auto w-full max-w-md">
         <GamePanel title="Klasemen" ribbonColor="pink">
-          <div className="mb-3 text-center text-xs font-extrabold text-[#786b51]">
-            {MODE_LABEL[view.mode]} · {view.mapName}
+          <div className="mb-3.5 text-center">
+            <div className="font-display text-base font-extrabold text-[#5c1632]">Tagdash</div>
+            <p className="mt-0.5 text-xs font-bold text-[#786b51]">
+              {view.winner?.reason ?? `${MODE_LABEL[view.mode]} · ${view.mapName}`}
+            </p>
           </div>
 
           <div className="mb-4 space-y-2">
             {ranked.map((p, idx) => {
               const isOffline = onlineById?.[p.id] === false;
               const isWinner = view.winner?.winnerPlayerIds.includes(p.id);
+              const isChampionRow = idx === 0 || Boolean(isWinner);
 
               return (
                 <div
@@ -1159,22 +1200,39 @@ export function TagdashBoard({
                     "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
                     isOffline
                       ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
-                      : isWinner
-                        ? "border-[#e0326a] bg-[#fff9dc]"
-                        : "border-[#d8cfa3] bg-[#fffdf0]",
+                      : isChampionRow
+                        ? "border-[#d97706] bg-gradient-to-r from-[#ffe66d] via-[#ffd42e] to-[#ffbe2e] shadow-[0_3px_0_rgba(180,83,9,0.28)]"
+                        : "border-[#d8cfa3] bg-[#fffef7]",
                   ].join(" ")}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="font-display w-5 text-center text-sm font-bold text-[#786b51]">
+                    <span
+                      className={[
+                        "font-display w-5 text-center text-sm font-extrabold",
+                        isChampionRow && !isOffline ? "text-[#7c2d12]" : "text-[#786b51]",
+                      ].join(" ")}
+                    >
                       #{idx + 1}
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
-                    <span className="truncate text-sm font-extrabold text-[#3d2940]">
+                    <span
+                      className={[
+                        "truncate text-sm font-extrabold",
+                        isChampionRow && !isOffline ? "text-[#4a1129]" : "text-[#3d2940]",
+                      ].join(" ")}
+                    >
                       {p.nickname}
                     </span>
                   </div>
 
-                  <span className="font-display inline-flex shrink-0 items-center gap-1 rounded-full border border-[#d8cfa3] bg-[#ebe4be] px-2.5 py-0.5 text-[11px] font-bold text-[#5c1632]">
+                  <span
+                    className={[
+                      "font-display inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold text-[#5c1632]",
+                      isChampionRow && !isOffline
+                        ? "border-[#b45309]/40 bg-[#fff9db]"
+                        : "border-[#d8cfa3] bg-[#ebe4be]",
+                    ].join(" ")}
+                  >
                     {view.mode === "bomb" ? (
                       <>
                         {isWinner ? "🏆 Bertahan" : "💀 Gugur"}
@@ -1209,7 +1267,7 @@ export function TagdashBoard({
               </GameButton>
               <GameButton variant="cyan" size="md" fullWidth onClick={onReturnLobby}>
                 <RotateCcwIcon className="h-5 w-5" />
-                Kembali ke Lobby
+                Lobby
               </GameButton>
             </div>
           ) : (
@@ -1222,20 +1280,22 @@ export function TagdashBoard({
     );
   }
 
-  /* 2. MAXIMIZED PORTRAIT ARENA (HUD LIVES IN TOP-RIGHT NEXT TO CHAT) + CONTROLS */
+  /* 2. TALL PORTRAIT ARENA + FLOATING CONTROLS (BELOW ON MOBILE, SIDE-BY-SIDE ON TABLET/DESKTOP) */
   const dashReady = Boolean(me?.alive && me.dashCooldownRatio <= 0 && view.phase === "PLAYING");
   const dashRemSec = me ? Math.max(0, me.dashCooldownRemainingMs / 1000) : 0;
   const dashRingCircumference = 2 * Math.PI * 44;
   const dashRingOffset = me ? dashRingCircumference * me.dashCooldownRatio : 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-lg select-none flex-col items-center gap-2">
-      {/* Maximized Portrait Arena Canvas */}
-      <div className="relative flex w-full justify-center">
-        <div className="relative inline-flex max-w-full justify-center overflow-hidden rounded-[22px] border-[4px] border-[#c8bf94] bg-[#182038] shadow-[0_10px_24px_rgba(12,18,40,0.45)]">
+    <div className="mx-auto grid w-full max-w-md select-none grid-cols-2 items-center gap-x-4 gap-y-2.5 md:max-w-4xl md:grid-cols-[auto_minmax(0,auto)_auto] md:items-end md:justify-center md:gap-x-6">
+      {/* Taller Portrait Arena Canvas (Mobile: full top row; Tablet/Desktop: center column) */}
+      <div className="col-span-2 flex min-w-0 justify-center md:col-span-1 md:col-start-2 md:row-start-1">
+        <div className="relative flex w-fit max-w-full justify-center overflow-hidden rounded-[22px] border-[4px] border-[#c8bf94] bg-[#182038] shadow-[0_10px_24px_rgba(12,18,40,0.45)]">
           <canvas
             ref={canvasRef}
-            className="block aspect-[27/35] max-h-[68dvh] w-auto max-w-full"
+            width={view.arenaWidth}
+            height={view.arenaHeight}
+            className="block aspect-[9/14] h-auto max-h-[72dvh] w-auto max-w-full md:max-h-[85dvh]"
           />
 
           {view.phase === "GAME_OVER" && gameOverStage === "CELEBRATION" && (
@@ -1254,23 +1314,22 @@ export function TagdashBoard({
         </div>
       </div>
 
-      {/* Portrait Control Deck: Virtual Joystick (Left) + Dash Button (Right) */}
-      <div className="flex w-full items-center justify-between gap-4 rounded-[24px] border-[3px] border-[#c8bf94] bg-[#f4eecb]/95 px-5 py-2.5 shadow-lg">
-        {/* Left: Virtual Joystick */}
+      {/* Left Control: Standalone Virtual Joystick (no connecting bar) */}
+      <div className="col-start-1 row-start-2 justify-self-start pl-2 md:col-start-1 md:row-start-1 md:justify-self-end md:pb-8 md:pl-0">
         <div
           onPointerDown={handleJoyDown}
           onPointerMove={handleJoyMove}
           onPointerUp={handleJoyUp}
           onPointerCancel={handleJoyUp}
-          className="relative flex h-26 w-26 shrink-0 touch-none items-center justify-center rounded-full border-[3px] border-[#cfc595] bg-[#e6deb5] shadow-inner"
+          className="relative flex h-26 w-26 shrink-0 touch-none items-center justify-center rounded-full border-[4px] border-[#c8bf94] bg-[#f4eecb]/92 shadow-[0_6px_0_rgba(120,107,81,0.36),0_10px_20px_rgba(12,18,40,0.32),inset_0_3px_6px_rgba(120,107,81,0.22)]"
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute h-14 w-0.5 rounded-full bg-[#cfc595]/70"
+            className="pointer-events-none absolute h-14 w-0.5 rounded-full bg-[#cfc595]/75"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute h-0.5 w-14 rounded-full bg-[#cfc595]/70"
+            className="pointer-events-none absolute h-0.5 w-14 rounded-full bg-[#cfc595]/75"
           />
           <div
             style={{
@@ -1281,29 +1340,32 @@ export function TagdashBoard({
             <span className="h-3 w-3 rounded-full bg-white/70" />
           </div>
         </div>
+      </div>
 
-        {/* Center mini tip (visible on sm+) */}
-        <div className="hidden flex-1 text-center text-[11px] font-bold leading-snug text-[#786b51] sm:block">
-          <div>Gerak: Joystick / WASD</div>
-          <div>Dash (5d): Tombol / Spasi</div>
-        </div>
-
-        {/* Right: Tactile 3D Dash Button with 5s Cooldown Ring & Countdown */}
-        <div className="relative flex h-[98px] w-[98px] shrink-0 items-center justify-center">
+      {/* Right Control: Standalone 3D Dash Button (no connecting bar) */}
+      <div className="col-start-2 row-start-2 justify-self-end pr-2 md:col-start-3 md:row-start-1 md:justify-self-start md:pb-8 md:pr-0">
+        <div className="relative flex h-[102px] w-[102px] shrink-0 items-center justify-center">
           {!dashReady && me?.alive && (
             <svg
               className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
               viewBox="0 0 100 100"
               aria-hidden="true"
             >
-              <circle cx="50" cy="50" r="44" fill="none" stroke="#cfc595" strokeWidth="5" />
+              <circle
+                cx="50"
+                cy="50"
+                r="44"
+                fill="none"
+                stroke="rgba(244, 238, 203, 0.78)"
+                strokeWidth="6"
+              />
               <circle
                 cx="50"
                 cy="50"
                 r="44"
                 fill="none"
                 stroke="#17a3db"
-                strokeWidth="5"
+                strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={dashRingCircumference}
                 strokeDashoffset={dashRingOffset}
@@ -1320,8 +1382,8 @@ export function TagdashBoard({
             className={[
               "font-display relative flex h-[86px] w-[86px] shrink-0 touch-none select-none flex-col items-center justify-center rounded-full border-t-[3px] font-bold tracking-wide transition-transform",
               dashReady
-                ? "cursor-pointer border-[#fff8a6] bg-gradient-to-b from-[#fff05a] via-[#ffd42e] to-[#ffae19] text-[#5c1632] shadow-[0_6px_0_#c9386b,0_10px_18px_rgba(74,17,41,0.32)] active:translate-y-1 active:shadow-[0_2px_0_#c9386b]"
-                : "cursor-default border-[#d8cfa3] bg-[#ddd5ad] text-[#70624a] shadow-[0_3px_0_#b5aa7f]",
+                ? "cursor-pointer border-[#fff8a6] bg-gradient-to-b from-[#fff05a] via-[#ffd42e] to-[#ffae19] text-[#5c1632] shadow-[0_6px_0_#c9386b,0_10px_20px_rgba(12,18,40,0.38)] active:translate-y-1 active:shadow-[0_2px_0_#c9386b]"
+                : "cursor-default border-[#d8cfa3] bg-[#ddd5ad] text-[#70624a] shadow-[0_4px_0_#b5aa7f,0_8px_16px_rgba(12,18,40,0.28)]",
             ].join(" ")}
           >
             <ZapIcon className={`h-6 w-6 ${dashReady ? "fill-current" : "opacity-60"}`} />
