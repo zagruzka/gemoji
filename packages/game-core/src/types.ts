@@ -49,6 +49,8 @@ export interface GameModule<
 > {
   meta: GameMeta;
   defaultConfig: TConfig;
+  /** Optional fixed tick interval (ms) for real-time action games (e.g., 50ms = 20 Hz) */
+  tickIntervalMs?: number;
 
   parseConfig(raw: unknown): TConfig;
   parseAction(raw: unknown): TAction;
@@ -62,6 +64,7 @@ export interface GameModule<
     now: number,
   ): GameActionResult<TState>;
   onTimeout(state: TState, now: number): GameActionResult<TState>;
+  onTick?(state: TState, now: number, dtMs: number): GameActionResult<TState>;
 
   getPlayerView(state: TState, playerId: string): TPlayerView;
   getAllowedChatChannels(state: TState, playerId: string): ChatChannel[];

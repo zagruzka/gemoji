@@ -1,4 +1,5 @@
 import type { AstronoisePlayerView } from "@gemoji/game-astronoise";
+import type { TagdashPlayerView } from "@gemoji/game-tagdash";
 import type { UndercoverPlayerView } from "@gemoji/game-undercover";
 import type { UnoPlayerView } from "@gemoji/game-uno";
 import {
@@ -48,6 +49,7 @@ import { useGameSocket } from "../features/connection/useGameSocket";
 import { LobbyView } from "../features/lobby/LobbyView";
 import { GAME_UI_CATALOG, saveSelectedGameId } from "../games/registry";
 import { AstronoiseBoard } from "../games/astronoise/AstronoiseBoard";
+import { TagdashBoard } from "../games/tagdash/TagdashBoard";
 import { UndercoverBoard } from "../games/undercover/UndercoverBoard";
 import { UnoBoard } from "../games/uno/UnoBoard";
 import { WordspamBoard } from "../games/wordspam/WordspamBoard";
@@ -197,7 +199,7 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           break;
         }
 
-        if (gameId === "astronoise" || gameId === "wordspam") {
+        if (gameId === "astronoise" || gameId === "wordspam" || gameId === "tagdash") {
           break;
         }
 
@@ -486,7 +488,9 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             />
           )}
 
-          {room?.status === "PLAYING" && room?.gameId !== "astronoise" && (
+          {room?.status === "PLAYING" &&
+            room?.gameId !== "astronoise" &&
+            room?.gameId !== "tagdash" && (
             <HudPill
               accent={remainingSec !== null && remainingSec <= 10 ? "pink" : "green"}
               icon={<ClockIcon className="h-3.5 w-3.5" />}
@@ -497,6 +501,49 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
         </div>
 
         <div className="relative flex items-center gap-1.5">
+          {gameView?.gameId === "tagdash" &&
+            (() => {
+              const td = gameView.view as TagdashPlayerView;
+              if (td.phase !== "PLAYING") return null;
+              const bombSec =
+                td.bombRemainingMs !== null ? Math.ceil(td.bombRemainingMs / 1000) : null;
+              const matchSec =
+                td.matchRemainingMs !== null ? Math.ceil(td.matchRemainingMs / 1000) : null;
+              const flagLeader =
+                td.mode === "flag"
+                  ? [...td.players].sort((a, b) => b.score - a.score)[0]
+                  : null;
+
+              if (td.mode === "bomb") {
+                return (
+                  <HudPill
+                    accent={bombSec !== null && bombSec <= 5 ? "pink" : "gold"}
+                    icon={<span className="text-xs leading-none">💣</span>}
+                    label="Bom"
+                    value={bombSec !== null ? `${bombSec}d` : "..."}
+                  />
+                );
+              }
+              if (td.mode === "flag") {
+                return (
+                  <HudPill
+                    accent="cyan"
+                    icon={<ClockIcon className="h-3.5 w-3.5" />}
+                    label={`${flagLeader ? Math.floor(flagLeader.score) : 0}/${td.flagTargetScore}`}
+                    value={`${matchSec ?? 0}d`}
+                  />
+                );
+              }
+              return (
+                <HudPill
+                  accent="pink"
+                  icon={<ClockIcon className="h-3.5 w-3.5" />}
+                  label="Waktu"
+                  value={`${matchSec ?? 0}d`}
+                />
+              );
+            })()}
+
           {room && room.status !== "LOBBY" && (
             <IconButton
               tone="red"
@@ -765,6 +812,17 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
             onPlayAgain={() => send({ type: "ROOM_START_GAME", payload: {} })}
             onReturnLobby={() => send({ type: "ROOM_RETURN_LOBBY", payload: {} })}
           />
+        ) : gameView.gameId === "tagdash" ? (
+          <TagdashBoard
+            view={gameView.view as TagdashPlayerView}
+            isHost={isHost}
+            onlineById={onlineById}
+            onAction={(actionType, data) =>
+              send({ type: "GAME_ACTION", payload: { actionType, data } })
+            }
+            onPlayAgain={() => send({ type: "ROOM_START_GAME", payload: {} })}
+            onReturnLobby={() => send({ type: "ROOM_RETURN_LOBBY", payload: {} })}
+          />
         ) : (
           <UndercoverBoard
             view={gameView.view as UndercoverPlayerView}
@@ -960,6 +1018,48 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
                 terisi; jika salah, timer dipotong <strong>-3 detik</strong> dan urutan di-reset.
                 Pengulangan menambah <strong>4 kolom × 8 simbol</strong>,{" "}
                 <strong>simbol terputar</strong>, dan <strong>tombol teracak</strong>!
+              </p>
+            </div>
+          </div>
+        </GamePanel>
+      </GameModal>
+
+      {/* Tagdash How-to-Play Modal */}
+      <GameModal
+        open={showRulesModal && room?.gameId === "tagdash"}
+        onClose={() => setShowRulesModal(false)}
+      >
+        <GamePanel
+          title="Cara Bermain Tagdash"
+          ribbonColor="pink"
+          onClose={() => setShowRulesModal(false)}
+          className="w-full max-w-md"
+        >
+          <div className="space-y-3 overflow-y-auto pr-1 text-sm font-bold text-[#4e3e4d]">
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#1b6d34]">1. Gerak &amp; Dash</div>
+              <p>
+                Gerakkan avatarmu di arena portrait memakai <strong>Joystick</strong> (HP) atau{" "}
+                <strong>WASD / Panah</strong> (desktop). Tekan <strong>DASH</strong> atau{" "}
+                <strong>Spasi</strong> untuk melesat cepat mengejar atau kabur!
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#c72258]">2. Tiga Mode Seru</div>
+              <p>
+                <strong>Jangan Meledak:</strong> oper bom sebelum meledak hingga tersisa 1 pemenang.{" "}
+                <strong>Rebutan Bendera:</strong> pegang bendera (+1 poin/detik) sampai 30 poin.{" "}
+                <strong>Penyakit Menular:</strong> hindari pemain terinfeksi sampai waktu habis!
+              </p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffbe6] p-3">
+              <div className="font-display text-base text-[#6540bb]">3. Lima Peta Unik</div>
+              <p>
+                <strong>Taman Rimbun:</strong> kubangan lumpur besar &amp; trampolin yang memantul balik.{" "}
+                <strong>Plaza Metro:</strong> jalanan ramai mobil melaju yang bikin stun.{" "}
+                <strong>Kuil Emas:</strong> labirin batu &amp; pasir hisap yang menarik ke tengah.{" "}
+                <strong>Orbit Nova:</strong> portal teleportasi &amp; jalur speed up.{" "}
+                <strong>Danau Beku:</strong> seluruh permukaan licin dengan es tipis yang retak, bolong, lalu beku lagi!
               </p>
             </div>
           </div>

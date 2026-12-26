@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { cors } from "@elysiajs/cors";
 import { gameRegistry, type GameMeta } from "@gemoji/game-core";
 import { astronoiseGameModule } from "@gemoji/game-astronoise";
+import { tagdashGameModule } from "@gemoji/game-tagdash";
 import { undercoverGameModule } from "@gemoji/game-undercover";
 import { unoGameModule } from "@gemoji/game-uno";
 import { wordspamGameModule } from "@gemoji/game-wordspam";
@@ -22,6 +23,7 @@ gameRegistry.register(undercoverGameModule);
 gameRegistry.register(wordspamGameModule);
 gameRegistry.register(unoGameModule);
 gameRegistry.register(astronoiseGameModule);
+gameRegistry.register(tagdashGameModule);
 
 // Ensure SQLite word libraries are seeded on startup
 const wordCount = seedDefaultWordsIfEmpty();
@@ -100,9 +102,11 @@ async function serveWebAsset(pathname: string): Promise<Response> {
     }
     const file = Bun.file(candidate);
     if (await file.exists()) {
-      const cacheControl = decoded.startsWith("assets/")
+      const isHashedViteAsset =
+        decoded.startsWith("assets/") && !decoded.startsWith("assets/tagdash/");
+      const cacheControl = isHashedViteAsset
         ? "public, max-age=31536000, immutable"
-        : "public, max-age=3600";
+        : "public, max-age=300, must-revalidate";
       return new Response(file, {
         headers: { "Cache-Control": cacheControl },
       });

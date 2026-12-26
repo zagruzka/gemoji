@@ -16,6 +16,7 @@
         "@elysiajs/cors": "^1.4.3",
         "@gemoji/game-astronoise": "workspace:*",
         "@gemoji/game-core": "workspace:*",
+        "@gemoji/game-tagdash": "workspace:*",
         "@gemoji/game-undercover": "workspace:*",
         "@gemoji/game-uno": "workspace:*",
         "@gemoji/game-wordspam": "workspace:*",
@@ -31,6 +32,7 @@
       "dependencies": {
         "@gemoji/game-astronoise": "workspace:*",
         "@gemoji/game-core": "workspace:*",
+        "@gemoji/game-tagdash": "workspace:*",
         "@gemoji/game-undercover": "workspace:*",
         "@gemoji/game-uno": "workspace:*",
         "@gemoji/game-wordspam": "workspace:*",
@@ -58,6 +60,15 @@
     },
     "packages/games/astronoise": {
       "name": "@gemoji/game-astronoise",
+      "version": "0.1.0",
+      "dependencies": {
+        "@gemoji/game-core": "workspace:*",
+        "@gemoji/shared": "workspace:*",
+        "zod": "^3.24.2",
+      },
+    },
+    "packages/games/tagdash": {
+      "name": "@gemoji/game-tagdash",
       "version": "0.1.0",
       "dependencies": {
         "@gemoji/game-core": "workspace:*",
@@ -114,6 +125,8 @@
     "@gemoji/game-astronoise": ["@gemoji/game-astronoise@workspace:packages/games/astronoise"],
 
     "@gemoji/game-core": ["@gemoji/game-core@workspace:packages/game-core"],
+
+    "@gemoji/game-tagdash": ["@gemoji/game-tagdash@workspace:packages/games/tagdash"],
 
     "@gemoji/game-undercover": ["@gemoji/game-undercover@workspace:packages/games/undercover"],
 

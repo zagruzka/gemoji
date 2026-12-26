@@ -28,6 +28,8 @@ export interface RoomManagerOptions {
 export class RoomManager {
   private readonly socketsByRoom = new Map<string, Map<string, ClientSocketSink>>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly tickLoops = new Map<string, ReturnType<typeof setInterval>>();
+  private readonly lastTickAt = new Map<string, number>();
   private readonly shutdownTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly chatTimestampsByPlayer = new Map<string, number[]>();
@@ -64,8 +66,60 @@ export class RoomManager {
     }
   }
 
+  private stopTickLoop(roomCode: string): void {
+    const existing = this.tickLoops.get(roomCode);
+    if (existing) {
+      clearInterval(existing);
+      this.tickLoops.delete(roomCode);
+    }
+    this.lastTickAt.delete(roomCode);
+  }
+
+  private syncTickLoop(room: RoomRecord): void {
+    const mod = this.registry.get(room.gameId);
+    const shouldRun =
+      room.status === "PLAYING" &&
+      Boolean(room.gameState) &&
+      Boolean(mod?.tickIntervalMs) &&
+      Boolean(mod?.onTick);
+
+    if (!shouldRun) {
+      this.stopTickLoop(room.roomCode);
+      return;
+    }
+
+    if (this.tickLoops.has(room.roomCode)) return;
+
+    const intervalMs = mod!.tickIntervalMs!;
+    this.lastTickAt.set(room.roomCode, Date.now());
+    const interval = setInterval(() => {
+      const current = this.store.get(room.roomCode);
+      if (!current || current.status !== "PLAYING" || !current.gameState) {
+        this.stopTickLoop(room.roomCode);
+        return;
+      }
+      const activeMod = this.registry.get(current.gameId);
+      if (!activeMod?.onTick) {
+        this.stopTickLoop(room.roomCode);
+        return;
+      }
+      const now = Date.now();
+      const prev = this.lastTickAt.get(room.roomCode) ?? now - intervalMs;
+      this.lastTickAt.set(room.roomCode, now);
+      const dtMs = Math.min(120, Math.max(10, now - prev));
+      const result = activeMod.onTick(current.gameState, now, dtMs);
+      this.applyGameTransition(current, result.state, result.systemMessages, {
+        skipRoomBroadcastUnlessStatusChanged: true,
+        skipScheduleTimer: true,
+      });
+    }, intervalMs);
+    interval.unref?.();
+    this.tickLoops.set(room.roomCode, interval);
+  }
+
   private shutdownRoom(roomCode: string): void {
     this.cancelShutdownTimer(roomCode);
+    this.stopTickLoop(roomCode);
     const prefix = `${roomCode}:`;
     for (const [key, timer] of this.disconnectTimers.entries()) {
       if (key.startsWith(prefix)) {
@@ -253,7 +307,12 @@ export class RoomManager {
     room: RoomRecord,
     nextState: RoomRecord["gameState"],
     systemMessages?: Array<{ channel: ChatChannel; content: string }>,
+    options?: {
+      skipRoomBroadcastUnlessStatusChanged?: boolean;
+      skipScheduleTimer?: boolean;
+    },
   ): void {
+    const prevStatus = room.status;
     room.gameState = nextState;
     room.updatedAt = Date.now();
 
@@ -267,8 +326,13 @@ export class RoomManager {
       room.status = "FINISHED";
     }
 
-    this.scheduleTimer(room);
-    this.broadcastRoomState(room);
+    if (!options?.skipScheduleTimer) {
+      this.scheduleTimer(room);
+    }
+    this.syncTickLoop(room);
+    if (!options?.skipRoomBroadcastUnlessStatusChanged || room.status !== prevStatus) {
+      this.broadcastRoomState(room);
+    }
     this.broadcastGameViews(room);
 
     if (systemMessages) {
@@ -626,6 +690,7 @@ export class RoomManager {
       clearTimeout(existingTimer);
       this.timers.delete(room.roomCode);
     }
+    this.stopTickLoop(room.roomCode);
 
     room.status = "LOBBY";
     room.gameState = null;
@@ -655,7 +720,14 @@ export class RoomManager {
     if (validationError) return validationError;
 
     const result = mod.reduce(room.gameState, playerId, parsedAction, Date.now());
-    this.applyGameTransition(room, result.state, result.systemMessages);
+    if (mod.onTick && rawAction.actionType === "SET_INPUT") {
+      room.gameState = result.state;
+      room.updatedAt = Date.now();
+      return null;
+    }
+    this.applyGameTransition(room, result.state, result.systemMessages, {
+      skipRoomBroadcastUnlessStatusChanged: Boolean(mod.onTick),
+    });
     return null;
   }
 

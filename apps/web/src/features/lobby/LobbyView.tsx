@@ -1,4 +1,5 @@
 import { AstronoiseConfigSchema } from "@gemoji/game-astronoise";
+import { TagdashConfigSchema } from "@gemoji/game-tagdash";
 import { UndercoverConfigSchema } from "@gemoji/game-undercover";
 import { UnoConfigSchema } from "@gemoji/game-uno";
 import { WordspamConfigSchema } from "@gemoji/game-wordspam";
@@ -19,6 +20,7 @@ import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
 import { GamePickerModal } from "../../games/GamePickerModal";
 import { GAME_UI_CATALOG } from "../../games/registry";
 import { AstronoiseSettings } from "../../games/astronoise/AstronoiseSettings";
+import { TagdashSettings } from "../../games/tagdash/TagdashSettings";
 import { UndercoverSettings } from "../../games/undercover/UndercoverSettings";
 import { UnoSettings } from "../../games/uno/UnoSettings";
 import { WordspamSettings } from "../../games/wordspam/WordspamSettings";
@@ -218,6 +220,12 @@ export function LobbyView({
           ) : room.gameId === "astronoise" ? (
             <AstronoiseSettings
               config={AstronoiseConfigSchema.parse(room.config ?? {})}
+              isHost={isHost}
+              onChange={(patch) => onUpdateConfig(patch)}
+            />
+          ) : room.gameId === "tagdash" ? (
+            <TagdashSettings
+              config={TagdashConfigSchema.parse(room.config ?? {})}
               isHost={isHost}
               onChange={(patch) => onUpdateConfig(patch)}
             />

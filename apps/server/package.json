@@ -13,6 +13,7 @@
     "@elysiajs/cors": "^1.4.3",
     "@gemoji/game-astronoise": "workspace:*",
     "@gemoji/game-core": "workspace:*",
+    "@gemoji/game-tagdash": "workspace:*",
     "@gemoji/game-undercover": "workspace:*",
     "@gemoji/game-uno": "workspace:*",
     "@gemoji/game-wordspam": "workspace:*",

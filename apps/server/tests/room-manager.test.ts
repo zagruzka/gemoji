@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { astronoiseGameModule, type AstronoisePlayerView } from "@gemoji/game-astronoise";
 import { GameRegistry } from "@gemoji/game-core";
+import { tagdashGameModule, type TagdashPlayerView } from "@gemoji/game-tagdash";
 import { undercoverGameModule, type UndercoverPlayerView } from "@gemoji/game-undercover";
 import { unoGameModule, type UnoPlayerView } from "@gemoji/game-uno";
 import { wordspamGameModule, type WordspamPlayerView } from "@gemoji/game-wordspam";
@@ -461,5 +462,51 @@ describe("RoomManager integration (Lobby + Chat + Undercover)", () => {
       expect(p1InGame?.nickname).toBe("BudiPro");
       expect(p1InGame?.avatar).toBe("tiger");
     }
+  });
+
+  test("Tagdash room flow: create, configure mode/map, start real-time match, send input & dash", async () => {
+    const registry = new GameRegistry();
+    registry.register(tagdashGameModule);
+    const manager = new RoomManager(new InMemoryRoomStore(), registry);
+
+    const room = manager.createRoom("tagdash");
+    const s1 = createMockSink();
+    const s2 = createMockSink();
+    expect(manager.joinRoom(room.roomCode, "p1", "Budi", "fox", s1.sink)).toEqual({
+      ok: true,
+      isHost: true,
+    });
+    expect(manager.joinRoom(room.roomCode, "p2", "Ani", "cat", s2.sink)).toEqual({
+      ok: true,
+      isHost: false,
+    });
+    expect(
+      manager.updateConfig(room.roomCode, "p1", {
+        config: { mode: "flag", mapId: "space", matchDurationSec: 60 },
+      }),
+    ).toBeNull();
+    expect(manager.startGame(room.roomCode, "p1")).toBeNull();
+
+    expect(
+      manager.handleGameAction(room.roomCode, "p1", {
+        actionType: "SET_INPUT",
+        data: { dx: 1, dy: 0 },
+      }),
+    ).toBeNull();
+
+    const latestTagdash = [...s1.sent]
+      .reverse()
+      .find((m) => m.type === "GAME_STATE_VIEW" && m.payload.gameId === "tagdash");
+    expect(latestTagdash).toBeDefined();
+    if (latestTagdash?.type === "GAME_STATE_VIEW") {
+      const view = latestTagdash.payload.view as TagdashPlayerView;
+      expect(view.phase).toBe("COUNTDOWN");
+      expect(view.mode).toBe("flag");
+      expect(view.mapId).toBe("space");
+      expect(view.players.length).toBe(2);
+    }
+
+    // Stop tick loop cleanly by returning to lobby
+    expect(manager.returnToLobby(room.roomCode, "p1")).toBeNull();
   });
 });

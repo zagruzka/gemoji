@@ -1,5 +1,6 @@
 import {
   DicesIcon,
+  FlameIcon,
   HatGlassesIcon,
   MoonIcon,
   PlayingCardsFanIcon,
@@ -75,6 +76,18 @@ export const GAME_UI_CATALOG: readonly GameUiDescriptor[] = [
     icon: RadioIcon,
     status: "available",
     accent: "cyan",
+  },
+  {
+    id: "tagdash",
+    name: "Tagdash",
+    description:
+      "Kejar-kejaran top-down + dash di arena portrait! Pilih mode Jangan Meledak, Rebutan Bendera, atau Penyakit Menular.",
+    playStyle: "ffa",
+    minPlayers: 2,
+    maxPlayers: 8,
+    icon: FlameIcon,
+    status: "available",
+    accent: "yellow",
   },
   {
     id: "ludo",
