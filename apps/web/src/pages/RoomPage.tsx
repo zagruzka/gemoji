@@ -94,8 +94,6 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
   const myPlayerIdRef = useRef(myPlayerId);
   myPlayerIdRef.current = myPlayerId;
   const chatBubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastMrBlankGuessKeyRef = useRef<string | null>(null);
-  const lastUnoLogIdRef = useRef<string | null>(null);
   const prevRoomPlayersRef = useRef<Map<string, { nickname: string; isConnected: boolean }> | null>(null);
   const prevGameIdRef = useRef<string | null>(null);
 
@@ -173,53 +171,14 @@ export function RoomPage({ roomCode, onExitHome, onNotify }: RoomPageProps) {
           setGameView(null);
           setPhaseEndsAt(null);
           setAllowedChannels(["lobby"]);
-          lastUnoLogIdRef.current = null;
-          lastMrBlankGuessKeyRef.current = null;
         }
         break;
       }
 
       case "GAME_STATE_VIEW": {
-        const gameId = msg.payload.gameId;
-        setGameView({ gameId, view: msg.payload.view });
+        setGameView({ gameId: msg.payload.gameId, view: msg.payload.view });
         setPhaseEndsAt(msg.payload.phaseEndsAt);
         setAllowedChannels(msg.payload.allowedChatChannels);
-
-        if (gameId === "uno") {
-          const unoView = msg.payload.view as UnoPlayerView;
-          const latestLog = unoView.logs[unoView.logs.length - 1];
-          if (latestLog && latestLog.id !== lastUnoLogIdRef.current) {
-            lastUnoLogIdRef.current = latestLog.id;
-            if (latestLog.type === "uno") {
-              onNotify(latestLog.message, "info");
-            } else if (latestLog.type === "catch") {
-              onNotify(latestLog.message, "error");
-            }
-          }
-          break;
-        }
-
-        if (gameId === "astronoise" || gameId === "wordspam" || gameId === "tagdash") {
-          break;
-        }
-
-        const nextView = msg.payload.view as UndercoverPlayerView;
-
-        // Reset Mr. Blank guess tracker at the start of a fresh match round
-        if (nextView.mrBlankLastGuessSeq === 0) {
-          lastMrBlankGuessKeyRef.current = null;
-        } else if (nextView.mrBlankLastGuess && nextView.phase !== "MR_BLANK_GUESS") {
-          // Keyed strictly by matchRound + server monotonic guess sequence so it only notifies ONCE per guess
-          const guessKey = `${nextView.matchRound}:${nextView.mrBlankLastGuessSeq}`;
-          if (lastMrBlankGuessKeyRef.current !== guessKey) {
-            lastMrBlankGuessKeyRef.current = guessKey;
-            if (nextView.winner?.winnerTeam === "mr_blank") {
-              onNotify(nextView.winner.reason, "success");
-            } else {
-              onNotify(`Tebakan Mr. Blank ("${nextView.mrBlankLastGuess}") salah!`, "info");
-            }
-          }
-        }
         break;
       }
 

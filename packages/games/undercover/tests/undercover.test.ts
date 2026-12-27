@@ -4,6 +4,7 @@ import type { Player } from "@gemoji/shared";
 import {
   ELIMINATION_REVEAL_DURATION_MS,
   LAST_VOTER_GRACE_DURATION_MS,
+  MR_BLANK_GUESS_DURATION_MS,
   NO_ELIMINATION_REVEAL_DURATION_MS,
   SKIP_VOTE_TARGET,
   undercoverGameModule,
@@ -181,23 +182,28 @@ describe("undercover game engine", () => {
       ).state;
     }
 
-    expect(state.phase).toBe("ELIMINATION_REVEAL");
-    expect(state.lastElimination?.eliminatedRole).toBe("mr_blank");
-    expect(state.phaseEndsAt).toBe(4000 + ELIMINATION_REVEAL_DURATION_MS);
-
-    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
+    // Mr. Blank enters MR_BLANK_GUESS directly (unified role reveal + guess modal, no double reveal!)
     expect(state.phase).toBe("MR_BLANK_GUESS");
+    expect(state.lastElimination?.eliminatedRole).toBe("mr_blank");
+    expect(state.mrBlankGuessPlayerId).toBe(mrBlank.id);
+    expect(state.phaseEndsAt).toBe(4000 + MR_BLANK_GUESS_DURATION_MS);
 
     state = undercoverGameModule.reduce(
       state,
       mrBlank.id,
       { actionType: "SUBMIT_MR_BLANK_GUESS", data: { guess: `  ${state.citizenWord!.toLowerCase()}  ` } },
-      9000,
+      5000,
     ).state;
 
+    // Shows Mr. Blank's winning answer inside the modal for ELIMINATION_REVEAL_DURATION_MS before GAME_OVER
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.mrBlankLastGuessCorrect).toBe(true);
+    expect(state.mrBlankLastGuessSeq).toBe(1);
+    expect(state.phaseEndsAt).toBe(5000 + ELIMINATION_REVEAL_DURATION_MS);
+
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
     expect(state.phase).toBe("GAME_OVER");
     expect(state.winner?.winnerTeam).toBe("mr_blank");
-    expect(state.mrBlankLastGuessSeq).toBe(1);
 
     const finalView = undercoverGameModule.getPlayerView(state, "p1");
     expect(finalView.roleSummary).toEqual({ citizen: 3, undercover: 0, mrBlank: 1 });
@@ -473,38 +479,34 @@ describe("undercover game engine", () => {
         3000,
       ).state;
     }
-    expect(state.phase).toBe("ELIMINATION_REVEAL");
-    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
     expect(state.phase).toBe("MR_BLANK_GUESS");
+    expect(state.lastElimination?.eliminatedRole).toBe("mr_blank");
 
-    // Mr. Blank guesses wrongly -> game continues into Round 2 VOTING with seq = 1
+    // Mr. Blank guesses wrongly -> modal stays open for ELIMINATION_REVEAL_DURATION_MS showing the answer!
     state = undercoverGameModule.reduce(
       state,
       mrBlank.id,
       { actionType: "SUBMIT_MR_BLANK_GUESS", data: { guess: "tebakan_salah_xyz" } },
       9000,
     ).state;
+    expect(state.phase).toBe("ELIMINATION_REVEAL");
+    expect(state.mrBlankLastGuess).toBe("tebakan_salah_xyz");
+    expect(state.mrBlankLastGuessCorrect).toBe(false);
+    expect(state.mrBlankLastGuessSeq).toBe(1);
+    expect(state.phaseEndsAt).toBe(9000 + ELIMINATION_REVEAL_DURATION_MS);
+
+    // After ELIMINATION_REVEAL_DURATION_MS -> enters Round 2 VOTING with stale guess cleared!
+    state = undercoverGameModule.onTimeout(state, state.phaseEndsAt!).state;
     expect(state.phase).toBe("VOTING");
     expect(state.round).toBe(2);
-    expect(state.mrBlankLastGuess).toBe("tebakan_salah_xyz");
-    expect(state.mrBlankLastGuessSeq).toBe(1);
-
-    // Round 2 voting finishes (Skip) -> stale mrBlankLastGuess is cleared and seq does NOT change
-    const alive = state.players.filter((p) => p.alive);
-    for (const p of alive) {
-      state = undercoverGameModule.reduce(
-        state,
-        p.id,
-        { actionType: "CAST_VOTE", data: { targetPlayerId: SKIP_VOTE_TARGET } },
-        10_000,
-      ).state;
-    }
-    expect(state.phase).toBe("ELIMINATION_REVEAL");
     expect(state.mrBlankLastGuess).toBeNull();
+    expect(state.mrBlankLastGuessCorrect).toBeNull();
     expect(state.mrBlankLastGuessSeq).toBe(1);
 
+    const alive = state.players.filter((p) => p.alive);
     const viewAfter = undercoverGameModule.getPlayerView(state, alive[0]!.id);
     expect(viewAfter.mrBlankLastGuess).toBeNull();
+    expect(viewAfter.mrBlankLastGuessCorrect).toBeNull();
     expect(viewAfter.mrBlankLastGuessSeq).toBe(1);
   });
 });

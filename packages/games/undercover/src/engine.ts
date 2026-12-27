@@ -14,8 +14,8 @@ import {
 import { DEFAULT_UNDERCOVER_WORDS } from "./words";
 
 export const MR_BLANK_GUESS_DURATION_MS = 60_000;
-export const ELIMINATION_REVEAL_DURATION_MS = 4_000;
-export const NO_ELIMINATION_REVEAL_DURATION_MS = 2_500;
+export const ELIMINATION_REVEAL_DURATION_MS = 6_000;
+export const NO_ELIMINATION_REVEAL_DURATION_MS = 4_000;
 export const LAST_VOTER_GRACE_DURATION_MS = 30_000;
 
 const WINNER_TEAM_POINTS: Record<string, number> = {
@@ -239,6 +239,8 @@ function startNextRound(state: UndercoverState, nextRound: number, now: number):
       turnOrder,
       currentTurnIndex: 0,
       votes: {},
+      mrBlankLastGuess: null,
+      mrBlankLastGuessCorrect: null,
       phaseEndsAt: computeVoteEndsAt(state.config, now),
     };
   }
@@ -250,6 +252,8 @@ function startNextRound(state: UndercoverState, nextRound: number, now: number):
     turnOrder,
     currentTurnIndex: 0,
     votes: {},
+    mrBlankLastGuess: null,
+    mrBlankLastGuessCorrect: null,
     phaseEndsAt: now + state.config.clueDurationSec * 1000,
   };
 }
@@ -267,6 +271,7 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
         phase: "ELIMINATION_REVEAL",
         phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
         mrBlankLastGuess: null,
+        mrBlankLastGuessCorrect: null,
         lastElimination: {
           round: state.round,
           eliminatedPlayerId: null,
@@ -297,6 +302,7 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
         phase: "ELIMINATION_REVEAL",
         phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
         mrBlankLastGuess: null,
+        mrBlankLastGuessCorrect: null,
         lastElimination: {
           round: state.round,
           eliminatedPlayerId: null,
@@ -319,6 +325,7 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
         phase: "ELIMINATION_REVEAL",
         phaseEndsAt: now + NO_ELIMINATION_REVEAL_DURATION_MS,
         mrBlankLastGuess: null,
+        mrBlankLastGuessCorrect: null,
         lastElimination: {
           round: state.round,
           eliminatedPlayerId: null,
@@ -347,14 +354,31 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
     reason: "voted" as const,
   };
 
-  const roleLabel =
-    target.role === "mr_blank"
-      ? "Mr. Blank"
-      : target.role === "undercover"
-        ? "Undercover"
-        : "Citizen";
+  // If Mr. Blank is voted out, enter MR_BLANK_GUESS directly so role reveal & last-chance guess happen in one unified modal!
+  if (target.role === "mr_blank") {
+    return {
+      state: {
+        ...state,
+        players: updatedPlayers,
+        phase: "MR_BLANK_GUESS",
+        phaseEndsAt: now + MR_BLANK_GUESS_DURATION_MS,
+        lastElimination: eliminationRecord,
+        mrBlankGuessPlayerId: eliminatedId,
+        mrBlankLastGuess: null,
+        mrBlankLastGuessCorrect: null,
+      },
+      systemMessages: [
+        {
+          channel: "public",
+          content: `${target.nickname} tereliminasi dan ternyata adalah Mr. Blank! Ia punya 1 menit untuk menebak kata Citizen.`,
+        },
+      ],
+    };
+  }
 
-  // Show elimination reveal modal for a few seconds before advancing to MR_BLANK_GUESS, GAME_OVER, or next round
+  const roleLabel = target.role === "undercover" ? "Undercover" : "Citizen";
+
+  // Show elimination reveal modal for a few seconds before advancing to GAME_OVER or next round
   return {
     state: {
       ...state,
@@ -363,14 +387,12 @@ function resolveVoting(state: UndercoverState, now: number): GameActionResult<Un
       phaseEndsAt: now + ELIMINATION_REVEAL_DURATION_MS,
       lastElimination: eliminationRecord,
       mrBlankLastGuess: null,
+      mrBlankLastGuessCorrect: null,
     },
     systemMessages: [
       {
         channel: "public",
-        content:
-          target.role === "mr_blank"
-            ? `${target.nickname} tereliminasi dan ternyata adalah Mr. Blank! Ia mendapat kesempatan menebak kata Citizen.`
-            : `${target.nickname} tereliminasi (${roleLabel}).`,
+        content: `${target.nickname} tereliminasi (${roleLabel}).`,
       },
     ],
   };
@@ -424,6 +446,7 @@ export function initUndercover(
       lastElimination: null,
       mrBlankGuessPlayerId: null,
       mrBlankLastGuess: null,
+      mrBlankLastGuessCorrect: null,
       mrBlankLastGuessSeq: 0,
       winner: null,
       roundScoreDelta: {},
@@ -485,6 +508,7 @@ export function initUndercover(
     lastElimination: null,
     mrBlankGuessPlayerId: null,
     mrBlankLastGuess: null,
+    mrBlankLastGuessCorrect: null,
     mrBlankLastGuessSeq: 0,
     winner: null,
     roundScoreDelta: {},
@@ -706,45 +730,25 @@ export function reduceUndercover(
         state.citizenWord !== null &&
         normalizeWord(action.data.guess) === normalizeWord(state.citizenWord);
 
-      if (isCorrect) {
-        const winner: GameResult = {
-          winnerTeam: "mr_blank",
-          winnerPlayerIds: [playerId],
-          reason: `Mr. Blank berhasil menebak kata Citizen ("${state.citizenWord}") dan langsung menang!`,
-        };
-        return finalizeGameOver(
-          {
-            ...state,
-            mrBlankGuessPlayerId: null,
-            mrBlankLastGuess: action.data.guess,
-            mrBlankLastGuessSeq: nextGuessSeq,
-          },
-          winner,
-        );
-      }
-
-      const nextState: UndercoverState = {
-        ...state,
-        mrBlankGuessPlayerId: null,
-        mrBlankLastGuess: action.data.guess,
-        mrBlankLastGuessSeq: nextGuessSeq,
-      };
-
-      const winner = checkWinner(nextState);
-      if (winner) {
-        return finalizeGameOver(
-          nextState,
-          winner,
-          `Tebakan Mr. Blank ("${action.data.guess}") salah! ${winner.reason}`,
-        );
-      }
-
+      // Keep the Mr. Blank modal open for ELIMINATION_REVEAL_DURATION_MS showing their guess & result before continuing
       return {
-        state: startNextRound(nextState, state.round + 1, now),
+        state: {
+          ...state,
+          phase: "ELIMINATION_REVEAL",
+          phaseEndsAt: now + ELIMINATION_REVEAL_DURATION_MS,
+          mrBlankGuessPlayerId: null,
+          mrBlankLastGuess: action.data.guess,
+          mrBlankLastGuessCorrect: isCorrect,
+          mrBlankLastGuessSeq: nextGuessSeq,
+        },
         systemMessages: [
           {
             channel: "public",
-            content: `Tebakan Mr. Blank ("${action.data.guess}") salah! Permainan berlanjut.`,
+            content: isCorrect
+              ? `Mr. Blank berhasil menebak kata Citizen ("${state.citizenWord}")!`
+              : action.data.guess === "-"
+                ? "Waktu tebakan Mr. Blank habis!"
+                : `Tebakan Mr. Blank ("${action.data.guess}") salah!`,
           },
         ],
       };
@@ -772,28 +776,14 @@ export function onUndercoverTimeout(
   }
 
   if (state.phase === "ELIMINATION_REVEAL") {
-    const elim = state.lastElimination;
-    if (
-      elim?.reason === "voted" &&
-      elim.eliminatedPlayerId &&
-      elim.eliminatedRole === "mr_blank"
-    ) {
-      const target = state.players.find((p) => p.id === elim.eliminatedPlayerId);
-      return {
-        state: {
-          ...state,
-          phase: "MR_BLANK_GUESS",
-          phaseEndsAt: now + MR_BLANK_GUESS_DURATION_MS,
-          mrBlankGuessPlayerId: elim.eliminatedPlayerId,
-          mrBlankLastGuess: null,
-        },
-        systemMessages: [
-          {
-            channel: "public",
-            content: `${target?.nickname ?? "Mr. Blank"} punya 1 menit untuk menebak kata Citizen!`,
-          },
-        ],
+    if (state.mrBlankLastGuessCorrect === true) {
+      const mrBlankId = state.lastElimination?.eliminatedPlayerId ?? null;
+      const winner: GameResult = {
+        winnerTeam: "mr_blank",
+        winnerPlayerIds: mrBlankId ? [mrBlankId] : [],
+        reason: `Mr. Blank berhasil menebak kata Citizen ("${state.citizenWord}") dan langsung menang!`,
       };
+      return finalizeGameOver(state, winner);
     }
 
     const winner = checkWinner(state);
@@ -835,18 +825,18 @@ export function getUndercoverPlayerView(
   const hasAssignedRoles = state.players.some((p) => p.role !== null);
   const roleSummary = hasAssignedRoles
     ? {
-        citizen: state.players.filter((p) => p.role === "citizen").length,
-        undercover: state.players.filter((p) => p.role === "undercover").length,
-        mrBlank: state.players.filter((p) => p.role === "mr_blank").length,
-      }
+      citizen: state.players.filter((p) => p.role === "citizen").length,
+      undercover: state.players.filter((p) => p.role === "undercover").length,
+      mrBlank: state.players.filter((p) => p.role === "mr_blank").length,
+    }
     : (() => {
-        const clamped = clampRoleCounts(state.players.length, state.config);
-        return {
-          citizen: Math.max(0, state.players.length - clamped.undercoverCount - clamped.mrBlankCount),
-          undercover: clamped.undercoverCount,
-          mrBlank: clamped.mrBlankCount,
-        };
-      })();
+      const clamped = clampRoleCounts(state.players.length, state.config);
+      return {
+        citizen: Math.max(0, state.players.length - clamped.undercoverCount - clamped.mrBlankCount),
+        undercover: clamped.undercoverCount,
+        mrBlank: clamped.mrBlankCount,
+      };
+    })();
 
   return {
     phase: state.phase,
@@ -881,21 +871,24 @@ export function getUndercoverPlayerView(
       state.phase === "CLUE_ROUND" ? (state.turnOrder[state.currentTurnIndex] ?? null) : null,
     clues: state.clues,
     liveVotes:
-      (state.phase === "VOTING" || state.phase === "ELIMINATION_REVEAL") &&
-      state.config.voteMode === "open"
+      (state.phase === "VOTING" ||
+        state.phase === "ELIMINATION_REVEAL" ||
+        state.phase === "MR_BLANK_GUESS") &&
+        state.config.voteMode === "open"
         ? { ...state.votes }
         : null,
     votedPlayerIds: Object.keys(state.votes),
     lastElimination: state.lastElimination,
     mrBlankGuessPlayerId: state.mrBlankGuessPlayerId,
     mrBlankLastGuess: state.mrBlankLastGuess,
+    mrBlankLastGuessCorrect: state.mrBlankLastGuessCorrect,
     mrBlankLastGuessSeq: state.mrBlankLastGuessSeq,
     winner: state.winner,
     revealSummary: isGameOver
       ? {
-          citizenWord: state.citizenWord,
-          undercoverWord: roleSummary.undercover > 0 ? state.undercoverWord : null,
-        }
+        citizenWord: state.citizenWord,
+        undercoverWord: roleSummary.undercover > 0 ? state.undercoverWord : null,
+      }
       : null,
   };
 }

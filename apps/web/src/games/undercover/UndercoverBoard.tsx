@@ -1,6 +1,4 @@
 import {
-  ELIMINATION_REVEAL_DURATION_MS,
-  NO_ELIMINATION_REVEAL_DURATION_MS,
   SKIP_VOTE_TARGET,
   type UndercoverPlayerView,
   type UndercoverRole,
@@ -17,12 +15,11 @@ import {
   SendIcon,
   SkipForwardIcon,
   SkullIcon,
-  SparklesIcon,
   TrophyIcon,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { AvatarBadge, GameButton, GameModal, GamePanel } from "../../components/game-ui";
+import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
+import { UndercoverRevealStage } from "./UndercoverRevealStage";
 
 interface UndercoverBoardProps {
   view: UndercoverPlayerView;
@@ -52,7 +49,6 @@ export function UndercoverBoard({
   const [peekWord, setPeekWord] = useState(false);
   const activePeekPointerIdRef = useRef<number | null>(null);
   const [clueInput, setClueInput] = useState("");
-  const [mrBlankGuess, setMrBlankGuess] = useState("");
 
   // Custom word form state (1 pair per player)
   const [pairA, setPairA] = useState("");
@@ -202,13 +198,6 @@ export function UndercoverBoard({
     if (!clean) return;
     onAction("SUBMIT_CLUE", { clue: clean });
     setClueInput("");
-  };
-
-  const handleMrBlankGuess = () => {
-    const clean = mrBlankGuess.trim();
-    if (!clean) return;
-    onAction("SUBMIT_MR_BLANK_GUESS", { guess: clean });
-    setMrBlankGuess("");
   };
 
   /* 1. FASE SUBMIT CUSTOM WORDS (1 pasang/pemain) */
@@ -583,9 +572,19 @@ export function UndercoverBoard({
     );
   }
 
-  /* 4. FASE VOTING & ELIMINATION REVEAL MODAL */
-  if (view.phase === "VOTING" || view.phase === "ELIMINATION_REVEAL") {
-    const isReveal = view.phase === "ELIMINATION_REVEAL";
+  /* 4. FASE ELIMINATION REVEAL & MR. BLANK GUESS (TAGDASH-STYLE SPOTLIGHT STAGE) */
+  if (view.phase === "ELIMINATION_REVEAL" || view.phase === "MR_BLANK_GUESS") {
+    return (
+      <UndercoverRevealStage
+        view={view}
+        remainingSec={remainingSec}
+        onSubmitMrBlankGuess={(guess) => onAction("SUBMIT_MR_BLANK_GUESS", { guess })}
+      />
+    );
+  }
+
+  /* 5. FASE VOTING (Terbuka vs Rahasia + Unlimited/30s/60s/120s + Skip Vote) */
+  if (view.phase === "VOTING") {
     const isOpen = view.config.voteMode === "open";
     const isFaceToFace = view.config.clueDurationSec === 0;
     const roundClues = view.clues.filter((c) => c.round === view.round);
@@ -599,27 +598,9 @@ export function UndercoverBoard({
         : [];
     const unvotedAlivePlayers = alivePlayers.filter((p) => !view.votedPlayerIds.includes(p.id));
     const isLastVoterCountdown =
-      !isReveal &&
       view.config.voteDuration === 0 &&
       remainingSec !== null &&
       unvotedAlivePlayers.length === 1;
-
-    const elim = view.lastElimination;
-    const eliminatedPlayer =
-      elim?.eliminatedPlayerId ? playerById.get(elim.eliminatedPlayerId) ?? null : null;
-    const eliminatedRoleMeta = elim?.eliminatedRole ? ROLE_BADGE[elim.eliminatedRole] : null;
-    const revealRibbonColor =
-      elim?.reason === "voted"
-        ? elim.eliminatedRole === "undercover"
-          ? "pink"
-          : elim.eliminatedRole === "mr_blank"
-            ? "purple"
-            : "cyan"
-        : "cyan";
-    const revealDurationSec =
-      elim?.reason === "voted"
-        ? ELIMINATION_REVEAL_DURATION_MS / 1000
-        : NO_ELIMINATION_REVEAL_DURATION_MS / 1000;
 
     return (
       <div className="mx-auto w-full max-w-xl">
@@ -722,7 +703,7 @@ export function UndercoverBoard({
                 <button
                   key={p.id}
                   type="button"
-                  disabled={!view.me.alive || isReveal}
+                  disabled={!view.me.alive}
                   onClick={() => onAction("CAST_VOTE", { targetPlayerId: p.id })}
                   className={[
                     "flex w-full flex-col gap-2 rounded-2xl border-3 p-2 text-left transition",
@@ -731,7 +712,7 @@ export function UndercoverBoard({
                       : isOffline
                         ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
                         : "border-[#d8cfa3] bg-[#fffdf0] hover:border-[#f0932b]",
-                    !view.me.alive || isReveal ? "cursor-default opacity-80" : "cursor-pointer",
+                    !view.me.alive ? "cursor-default opacity-80" : "cursor-pointer",
                   ].join(" ")}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -796,14 +777,14 @@ export function UndercoverBoard({
             {/* Skip Vote Option */}
             <button
               type="button"
-              disabled={!view.me.alive || isReveal}
+              disabled={!view.me.alive}
               onClick={() => onAction("CAST_VOTE", { targetPlayerId: SKIP_VOTE_TARGET })}
               className={[
                 "flex w-full flex-col gap-2 rounded-2xl border-3 border-dashed p-2 text-left transition",
                 isSkipSelected
                   ? "border-[#17a3db] bg-[#e6f9ff] shadow-[0_4px_0_#17a3db]"
                   : "border-[#c8bf94] bg-[#ebe4be] hover:border-[#17a3db] hover:bg-[#f2f9fc]",
-                !view.me.alive || isReveal ? "cursor-default opacity-70" : "cursor-pointer",
+                !view.me.alive ? "cursor-default opacity-70" : "cursor-pointer",
               ].join(" ")}
             >
               <div className="flex items-center justify-between gap-2">
@@ -904,153 +885,6 @@ export function UndercoverBoard({
             );
           })()}
         </GamePanel>
-
-        {/* Vote Result / Role Reveal Modal before continuing */}
-        <GameModal open={isReveal && Boolean(elim)}>
-          <GamePanel
-            title="Hasil Voting"
-            ribbonColor={revealRibbonColor}
-            className="w-full max-w-sm"
-          >
-            {elim?.reason === "voted" && eliminatedPlayer ? (
-              <div className="space-y-4 text-center">
-                <div className="flex flex-col items-center">
-                  <div className="relative mb-2">
-                    <AvatarBadge avatar={eliminatedPlayer.avatar} size="lg" />
-                    <span className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#e0326a] text-white shadow">
-                      <SkullIcon className="h-4 w-4" />
-                    </span>
-                  </div>
-                  <div className="font-display text-2xl font-bold text-[#3d2940]">
-                    {eliminatedPlayer.nickname}
-                  </div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#8a7d63]">
-                    Tereliminasi di Ronde {elim.round}
-                  </p>
-                </div>
-
-                {eliminatedRoleMeta && (
-                  <div className="rounded-2xl border-2 border-[#d8cfa3] bg-[#fffdf0] px-4 py-3.5">
-                    <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#786b51]">
-                      Ternyata Role-nya Adalah
-                    </div>
-                    <span
-                      className={`font-display inline-block rounded-full border-2 px-5 py-1.5 text-xl font-bold shadow-sm ${eliminatedRoleMeta.cls}`}
-                    >
-                      {eliminatedRoleMeta.label}
-                    </span>
-                  </div>
-                )}
-
-                <p className="text-xs font-extrabold text-[#6e6049]">
-                  {elim.eliminatedRole === "mr_blank"
-                    ? "Bersiap! Mr. Blank mendapat kesempatan menebak kata Citizen..."
-                    : "Melanjutkan permainan..."}
-                </p>
-
-                <div className="h-2 overflow-hidden rounded-full bg-[#dcd3a6]">
-                  <motion.div
-                    key={`reveal-bar-${elim.round}-${elim.eliminatedPlayerId}`}
-                    initial={{ scaleX: 1 }}
-                    animate={{ scaleX: 0 }}
-                    transition={{ duration: revealDurationSec, ease: "linear" }}
-                    className="h-full origin-left rounded-full bg-gradient-to-r from-[#f65287] to-[#ffd42e]"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3.5 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-3 border-white bg-gradient-to-b from-[#53ecff] to-[#1199e8] text-white shadow">
-                  <SkipForwardIcon className="h-7 w-7" />
-                </div>
-                <div>
-                  <div className="font-display text-xl font-bold text-[#3d2940]">
-                    {elim?.reason === "skipped"
-                      ? "Voting Di-Skip!"
-                      : elim?.reason === "tie"
-                        ? "Hasil Voting Seri!"
-                        : "Tidak Ada Suara Masuk"}
-                  </div>
-                  <p className="mt-1 text-xs font-bold text-[#6e6049]">
-                    Tidak ada pemain yang tereliminasi. Lanjut ke ronde berikutnya...
-                  </p>
-                </div>
-
-                <div className="h-2 overflow-hidden rounded-full bg-[#dcd3a6]">
-                  <motion.div
-                    key={`reveal-bar-${elim?.round}-${elim?.reason}`}
-                    initial={{ scaleX: 1 }}
-                    animate={{ scaleX: 0 }}
-                    transition={{ duration: revealDurationSec, ease: "linear" }}
-                    className="h-full origin-left rounded-full bg-gradient-to-r from-[#35d9f7] to-[#17a3db]"
-                  />
-                </div>
-              </div>
-            )}
-          </GamePanel>
-        </GameModal>
-      </div>
-    );
-  }
-
-  /* 5. FASE MR. BLANK GUESS */
-  if (view.phase === "MR_BLANK_GUESS") {
-    const isMeMrBlank = view.mrBlankGuessPlayerId === view.me.id;
-    const mrBlankPlayer = view.mrBlankGuessPlayerId
-      ? playerById.get(view.mrBlankGuessPlayerId)
-      : null;
-
-    return (
-      <div className="mx-auto w-full max-w-md">
-        <GamePanel title="Kesempatan Mr. Blank!" ribbonColor="purple">
-          <div className="mb-4 text-center">
-            <div className="mb-2 flex justify-center">
-              {mrBlankPlayer && <AvatarBadge avatar={mrBlankPlayer.avatar} size="lg" />}
-            </div>
-            <div className="font-display text-xl font-bold text-[#5828b5]">
-              {mrBlankPlayer?.nickname ?? "Pemain"} adalah Mr. Blank!
-            </div>
-            <p className="mt-1 text-sm font-bold text-[#6e6049]">
-              Jika berhasil menebak <strong>kata Citizen</strong>, Mr. Blank langsung menang!
-            </p>
-            {remainingSec !== null && (
-              <div className="font-display mt-2 inline-flex items-center gap-1 rounded-full bg-[#e0326a] px-3 py-1 text-sm font-bold text-white">
-                <ClockIcon className="h-4 w-4" /> Sisa {remainingSec} detik
-              </div>
-            )}
-          </div>
-
-          {isMeMrBlank ? (
-            <div className="space-y-3">
-              <input
-                type="text"
-                maxLength={60}
-                autoFocus
-                placeholder="Ketik tebakan kata Citizen..."
-                value={mrBlankGuess}
-                onChange={(e) => setMrBlankGuess(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleMrBlankGuess();
-                }}
-                className="w-full rounded-2xl border-3 border-[#7442e8] bg-[#fffdf0] px-4 py-3 text-center text-lg font-extrabold text-[#3d2940] outline-none"
-              />
-              <GameButton
-                variant="yellow"
-                size="lg"
-                fullWidth
-                disabled={!mrBlankGuess.trim()}
-                onClick={handleMrBlankGuess}
-              >
-                <SparklesIcon className="h-5 w-5" />
-                Kunci Tebakan!
-              </GameButton>
-            </div>
-          ) : (
-            <div className="rounded-2xl border-2 border-dashed border-[#a982f5] bg-[#f4ecff] py-4 text-center text-sm font-extrabold text-[#5828b5]">
-              Menunggu {mrBlankPlayer?.nickname ?? "Mr. Blank"} mengetik tebakannya...
-            </div>
-          )}
-        </GamePanel>
       </div>
     );
   }
@@ -1116,6 +950,7 @@ export function UndercoverBoard({
             .map((p, idx) => {
               const roleMeta = p.revealedRole ? ROLE_BADGE[p.revealedRole] : null;
               const isOffline = onlineById?.[p.id] === false;
+              const isFirst = idx === 0 && p.score > 0;
               return (
                 <div
                   key={p.id}
@@ -1123,20 +958,37 @@ export function UndercoverBoard({
                     "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
                     isOffline
                       ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
-                      : idx === 0 && p.score > 0
-                        ? "border-[#f0932b] bg-[#fff9dc]"
-                        : "border-[#d8cfa3] bg-[#fffdf0]",
+                      : isFirst
+                        ? "border-[#e2a336] bg-gradient-to-r from-[#fff1b8] via-[#ffe694] to-[#ffd972] shadow-[0_2px_0_rgba(217,145,28,0.22)]"
+                        : "border-[#d8cfa3] bg-[#fffef7]",
                   ].join(" ")}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="font-display w-5 shrink-0 text-center text-xs font-bold text-[#786b51]">
+                    <span
+                      className={[
+                        "font-display w-5 shrink-0 text-center text-xs font-extrabold",
+                        isFirst && !isOffline ? "text-[#9a5508]" : "text-[#786b51]",
+                      ].join(" ")}
+                    >
                       #{idx + 1}
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" dimmed={!p.alive} offline={isOffline} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-sm font-extrabold text-[#3d2940]">
+                      <div
+                        className={[
+                          "flex items-center gap-1.5 text-sm font-extrabold",
+                          isFirst && !isOffline ? "text-[#4a2638]" : "text-[#3d2940]",
+                        ].join(" ")}
+                      >
                         <span className="truncate">{p.nickname}</span>
-                        {!p.alive && <SkullIcon className="h-3.5 w-3.5 shrink-0 text-[#8a7d63]" />}
+                        {!p.alive && (
+                          <SkullIcon
+                            className={[
+                              "h-3.5 w-3.5 shrink-0",
+                              isFirst && !isOffline ? "text-[#9a5508]" : "text-[#8a7d63]",
+                            ].join(" ")}
+                          />
+                        )}
                         {isOffline && (
                           <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
                             Offline
@@ -1160,7 +1012,14 @@ export function UndercoverBoard({
                         +{p.roundDelta}
                       </span>
                     )}
-                    <span className="font-display rounded-full border-2 border-[#d8cfa3] bg-[#ebe4be] px-2.5 py-0.5 text-xs font-bold text-[#5c1632]">
+                    <span
+                      className={[
+                        "font-display rounded-full border px-2.5 py-0.5 text-xs font-bold text-[#5c1632]",
+                        isFirst && !isOffline
+                          ? "border-[#e2a336]/55 bg-[#fff9e2]"
+                          : "border-[#d8cfa3] bg-[#ebe4be]",
+                      ].join(" ")}
+                    >
                       {p.score} pts
                     </span>
                   </div>

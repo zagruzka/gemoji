@@ -21,6 +21,9 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { AvatarBadge, GameButton, GamePanel } from "../../components/game-ui";
+import { UnoWinnerCelebration } from "./UnoWinnerCelebration";
+
+const CELEBRATION_DURATION_MS = 3800;
 
 function UnoBackLogo({ compact = false }: { compact?: boolean }) {
   return (
@@ -370,6 +373,23 @@ interface PlayFlyItem {
   fromSelf: boolean;
 }
 
+interface TableShoutBanner {
+  id: string;
+  type: "uno" | "catch";
+  message: string;
+}
+
+const SHOUT_SPARKS = [
+  { angle: -155, dist: 64, color: "#ffe047", size: 9 },
+  { angle: -115, dist: 54, color: "#ff4d8d", size: 8 },
+  { angle: -65, dist: 56, color: "#38e8ff", size: 9 },
+  { angle: -25, dist: 66, color: "#a3ff12", size: 8 },
+  { angle: 25, dist: 64, color: "#ffe047", size: 9 },
+  { angle: 65, dist: 54, color: "#fb923c", size: 8 },
+  { angle: 115, dist: 56, color: "#c084fc", size: 9 },
+  { angle: 155, dist: 66, color: "#38e8ff", size: 8 },
+];
+
 export function UnoBoard({
   view,
   isHost,
@@ -386,6 +406,8 @@ export function UnoBoard({
   const [playFlies, setPlayFlies] = useState<PlayFlyItem[]>([]);
   const [displayedTopDiscard, setDisplayedTopDiscard] = useState<UnoCard>(view.topDiscard);
   const [newHandDelayMap, setNewHandDelayMap] = useState<Record<string, number>>({});
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [tableShout, setTableShout] = useState<TableShoutBanner | null>(null);
 
   const deckRef = useRef<HTMLButtonElement | null>(null);
   const discardRef = useRef<HTMLDivElement | null>(null);
@@ -393,6 +415,8 @@ export function UnoBoard({
   const playerChipRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const pendingSelfPlayRef = useRef<{ cardId: string; cx: number; cy: number } | null>(null);
+  const seenShoutIdsRef = useRef<Set<string>>(new Set(view.logs.map((l) => l.id)));
+  const shoutTimerRef = useRef<number | null>(null);
 
   const prevCountsRef = useRef<Map<string, number> | null>(null);
   const prevTopDiscardRef = useRef<UnoCard | null>(null);
@@ -415,6 +439,53 @@ export function UnoBoard({
       setSelectedCardId(null);
     }
   }, [selectedCardId, view.me.hand]);
+
+  useEffect(() => {
+    if (view.phase !== "GAME_OVER") {
+      setShowLeaderboard(false);
+      return;
+    }
+    setShowLeaderboard(false);
+    setTableShout(null);
+    const timer = window.setTimeout(() => {
+      setShowLeaderboard(true);
+    }, CELEBRATION_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [view.phase]);
+
+  // Detect new UNO! / DORRRR! logs and show festive mini-overlay directly over the table
+  useEffect(() => {
+    if (view.phase !== "PLAYING") return;
+    let latestShout: TableShoutBanner | null = null;
+    for (const log of view.logs) {
+      if (seenShoutIdsRef.current.has(log.id)) continue;
+      seenShoutIdsRef.current.add(log.id);
+      if (log.type === "uno" || log.type === "catch") {
+        latestShout = { id: log.id, type: log.type, message: log.message };
+      }
+    }
+    if (seenShoutIdsRef.current.size > 160) {
+      seenShoutIdsRef.current = new Set(view.logs.map((l) => l.id));
+    }
+    if (latestShout) {
+      setTableShout(latestShout);
+      if (shoutTimerRef.current !== null) {
+        window.clearTimeout(shoutTimerRef.current);
+      }
+      shoutTimerRef.current = window.setTimeout(() => {
+        setTableShout(null);
+        shoutTimerRef.current = null;
+      }, 2400);
+    }
+  }, [view.logs, view.phase]);
+
+  useEffect(() => {
+    return () => {
+      if (shoutTimerRef.current !== null) {
+        window.clearTimeout(shoutTimerRef.current);
+      }
+    };
+  }, []);
 
   // Munculkan tombol Dorr di pemain lain setelah delay 1 detik
   useEffect(() => {
@@ -631,8 +702,18 @@ export function UnoBoard({
     setSelectedCardId(null);
   };
 
-  /* 1. GAME OVER */
+  /* 1. GAME OVER (Winner Celebration -> Leaderboard) */
   if (view.phase === "GAME_OVER") {
+    if (!showLeaderboard) {
+      return (
+        <UnoWinnerCelebration
+          view={view}
+          durationMs={CELEBRATION_DURATION_MS}
+          onContinue={() => setShowLeaderboard(true)}
+        />
+      );
+    }
+
     const sortedPlayers = [...view.players].sort((a, b) => a.cardCount - b.cardCount);
     const winnerPlayer = view.winner?.winnerPlayerIds[0]
       ? playerById.get(view.winner.winnerPlayerIds[0])
@@ -651,6 +732,7 @@ export function UnoBoard({
           <div className="mb-5 space-y-2">
             {sortedPlayers.map((p, idx) => {
               const isOffline = onlineById?.[p.id] === false;
+              const isFirst = idx === 0;
               return (
                 <div
                   key={p.id}
@@ -658,24 +740,43 @@ export function UnoBoard({
                     "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
                     isOffline
                       ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
-                      : idx === 0
-                        ? "border-[#e0326a] bg-[#fff9dc]"
-                        : "border-[#d8cfa3] bg-[#fffdf0]",
+                      : isFirst
+                        ? "border-[#e2a336] bg-gradient-to-r from-[#fff1b8] via-[#ffe694] to-[#ffd972] shadow-[0_2px_0_rgba(217,145,28,0.22)]"
+                        : "border-[#d8cfa3] bg-[#fffef7]",
                   ].join(" ")}
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="font-display w-5 text-center text-sm font-bold text-[#786b51]">
+                    <span
+                      className={[
+                        "font-display w-5 text-center text-sm font-extrabold",
+                        isFirst && !isOffline ? "text-[#9a5508]" : "text-[#786b51]",
+                      ].join(" ")}
+                    >
                       #{idx + 1}
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
-                    <span className="text-sm font-extrabold text-[#3d2940]">{p.nickname}</span>
+                    <span
+                      className={[
+                        "text-sm font-extrabold",
+                        isFirst && !isOffline ? "text-[#4a2638]" : "text-[#3d2940]",
+                      ].join(" ")}
+                    >
+                      {p.nickname}
+                    </span>
                     {isOffline && (
                       <span className="rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
                         Offline
                       </span>
                     )}
                   </div>
-                  <span className="font-display rounded-full border-2 border-[#d8cfa3] bg-[#ebe4be] px-3 py-0.5 text-xs font-bold text-[#5c1632]">
+                  <span
+                    className={[
+                      "font-display rounded-full border px-3 py-0.5 text-xs font-bold text-[#5c1632]",
+                      isFirst && !isOffline
+                        ? "border-[#e2a336]/55 bg-[#fff9e2]"
+                        : "border-[#d8cfa3] bg-[#ebe4be]",
+                    ].join(" ")}
+                  >
                     {p.cardCount === 0 ? "0 Kartu · Juara!" : `Sisa ${p.cardCount} kartu`}
                   </span>
                 </div>
@@ -711,6 +812,7 @@ export function UnoBoard({
   const isCompactHand = sortedHand.length > 4;
   const mustDrawDeck =
     view.me.isMyTurn && view.me.canDraw && view.me.playableCardIds.length === 0;
+  const isDeckActionable = view.me.isMyTurn && view.me.canDraw && !canPlaySelectedOnTable;
   const mustSkip =
     view.me.isMyTurn && view.me.canPass && view.me.playableCardIds.length === 0;
   const showHandTurnOutline =
@@ -730,7 +832,7 @@ export function UnoBoard({
             ? "Pilih kartu & klik meja, atau klik Skip"
             : "Tidak ada kartu cocok, klik Skip!"
           : view.me.playableCardIds.length > 0
-            ? "Giliranmu! Angkat kartu lalu klik meja"
+            ? "Giliranmu! Mainkan kartu atau ambil dari Deck"
             : "Giliranmu! Tidak ada kartu cocok, ambil kartu!"
     : currentTurnPlayer && onlineById?.[currentTurnPlayer.id] === false
       ? `${currentTurnPlayer.nickname} sedang offline...`
@@ -884,7 +986,7 @@ export function UnoBoard({
                       }
                       : { duration: 0.15 }
                   }
-                  whileHover={view.me.canDraw ? { y: -4, scale: 1.04 } : undefined}
+                  whileHover={view.me.canDraw ? { y: -4, scale: 1.05 } : undefined}
                   whileTap={view.me.canDraw ? { scale: 0.96 } : undefined}
                   onClick={() => {
                     setSelectedCardId(null);
@@ -892,15 +994,15 @@ export function UnoBoard({
                     onAction("DRAW_CARD", {});
                   }}
                   className={[
-                    "font-display relative flex flex-col items-center justify-evenly border-[3px] border-[#3d1736] bg-gradient-to-b from-[#6540bb] to-[#3f2087] text-white shadow-[0_6px_0_#271257] outline-none transition",
+                    "font-display relative flex flex-col items-center justify-evenly border-[3px] bg-gradient-to-b from-[#6540bb] to-[#3f2087] text-white outline-none transition",
                     hasSideSeats
                       ? "h-26 w-18 rounded-xl sm:h-32 sm:w-22 sm:rounded-2xl"
                       : "h-32 w-22 rounded-2xl",
                     mustDrawDeck
-                      ? "cursor-pointer ring-4 ring-[#ffe047]"
-                      : view.me.canDraw
-                        ? "cursor-pointer ring-2 ring-[#ffe694]/80"
-                        : "cursor-default opacity-75",
+                      ? "cursor-pointer border-[#ffe047] ring-4 ring-[#e0326a]/75 shadow-[0_6px_0_#271257,0_0_22px_rgba(224,50,106,0.58)]"
+                      : isDeckActionable
+                        ? "cursor-pointer border-[#ffe694] ring-4 ring-[#e0326a]/55 shadow-[0_6px_0_#271257,0_0_18px_rgba(224,50,106,0.42)]"
+                        : "cursor-default border-[#3d1736] shadow-[0_6px_0_#271257] opacity-75",
                   ].join(" ")}
                 >
                   <span
@@ -921,9 +1023,24 @@ export function UnoBoard({
                   </span>
                 </motion.button>
                 <span
-                  className={`text-[11px] font-extrabold ${mustDrawDeck ? "text-[#c72258]" : "text-[#786b51]"}`}
+                  className={[
+                    "rounded-full px-2 py-0.5 text-[10px] font-extrabold leading-none sm:text-[11px]",
+                    mustDrawDeck
+                      ? "bg-[#e0326a] text-white shadow-xs"
+                      : isDeckActionable
+                        ? "border border-[#e0326a]/65 bg-[#ffe694] text-[#5c1632] shadow-xs"
+                        : "text-[#786b51]",
+                  ].join(" ")}
                 >
-                  {mustDrawDeck ? "Ambil!" : "Deck"}
+                  {mustDrawDeck
+                    ? view.pendingDraw > 0
+                      ? `Ambil +${view.pendingDraw}!`
+                      : "Ambil!"
+                    : isDeckActionable
+                      ? view.pendingDraw > 0
+                        ? `Ambil +${view.pendingDraw}`
+                        : "Ambil Kartu"
+                      : "Deck"}
                 </span>
               </div>
 
@@ -936,6 +1053,101 @@ export function UnoBoard({
                 </div>
                 <span className="text-[11px] font-extrabold text-[#786b51]">Kartu Teratas</span>
               </div>
+
+              {/* Festive Mini-Overlay for UNO! & DORRRR! directly over the table */}
+              <AnimatePresence>
+                {tableShout && (
+                  <motion.div
+                    key={tableShout.id}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                    className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center p-2"
+                  >
+                    {/* Expanding festive shockwave ring */}
+                    <motion.div
+                      initial={{ scale: 0.5, opacity: 0.9 }}
+                      animate={{ scale: 1.75, opacity: 0 }}
+                      transition={{ duration: 0.65, ease: "easeOut" }}
+                      className={[
+                        "absolute h-24 w-24 rounded-full border-[4px]",
+                        tableShout.type === "catch"
+                          ? "border-[#ff4d8d]"
+                          : "border-[#ffe047]",
+                      ].join(" ")}
+                    />
+
+                    {/* Radial confetti sparks bursting outward */}
+                    {SHOUT_SPARKS.map((sp, idx) => {
+                      const rad = (sp.angle * Math.PI) / 180;
+                      const tx = Math.cos(rad) * sp.dist;
+                      const ty = Math.sin(rad) * sp.dist;
+                      return (
+                        <motion.span
+                          key={idx}
+                          initial={{ x: 0, y: 0, scale: 0, rotate: 0, opacity: 1 }}
+                          animate={{
+                            x: tx,
+                            y: ty,
+                            scale: [0, 1.25, 0.8, 0],
+                            rotate: idx % 2 === 0 ? 160 : -160,
+                            opacity: [1, 1, 0.9, 0],
+                          }}
+                          transition={{ duration: 0.85, ease: "easeOut", delay: idx * 0.02 }}
+                          style={{
+                            width: sp.size,
+                            height: idx % 2 === 0 ? sp.size : sp.size * 0.6,
+                            backgroundColor: sp.color,
+                          }}
+                          className="absolute rounded-full shadow-xs"
+                        />
+                      );
+                    })}
+
+                    {/* Compact Festive Callout Pill */}
+                    <motion.div
+                      initial={{ scale: 0.35, rotate: -10, y: 12 }}
+                      animate={{
+                        scale: [0.35, 1.12, 0.98, 1],
+                        rotate: [-10, 4, -2, 0],
+                        y: 0,
+                      }}
+                      exit={{ scale: 0.78, y: -8, opacity: 0, transition: { duration: 0.18 } }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      className={[
+                        "relative flex max-w-[92%] flex-col items-center rounded-2xl border-[3px] px-4 py-2 text-center",
+                        tableShout.type === "catch"
+                          ? "border-[#fff08a] bg-gradient-to-b from-[#ff5a8a] via-[#e0326a] to-[#a61242] shadow-[0_5px_0_#6b0a27,0_10px_24px_rgba(224,50,106,0.5)]"
+                          : "border-white bg-gradient-to-b from-[#ffe44d] via-[#ffb82e] to-[#f97316] shadow-[0_5px_0_#b45309,0_10px_24px_rgba(249,115,22,0.48)]",
+                      ].join(" ")}
+                    >
+                      <div className="font-display game-title-stroke flex items-center gap-1.5 text-xl font-black leading-none tracking-wider text-white sm:text-2xl">
+                        {tableShout.type === "catch" ? (
+                          <>
+                            <span aria-hidden="true">💥</span>
+                            <span className="text-[#ffe047]">DORRRR!!</span>
+                          </>
+                        ) : (
+                          <>
+                            <MegaphoneIcon className="h-5 w-5 shrink-0 text-white drop-shadow" />
+                            <span>UNO!!</span>
+                          </>
+                        )}
+                      </div>
+                      <span
+                        className={[
+                          "mt-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold leading-tight sm:text-[11px]",
+                          tableShout.type === "catch"
+                            ? "bg-[#4a0920]/85 text-[#ffe6f0]"
+                            : "bg-[#5c1632]/85 text-[#fff6c2]",
+                        ].join(" ")}
+                      >
+                        {tableShout.message}
+                      </span>
+                    </motion.div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Full-Table Clickable Overlay when a playable card is raised (Never Blocked by Cards!) */}
               {canPlaySelectedOnTable && (

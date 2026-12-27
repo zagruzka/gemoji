@@ -238,11 +238,6 @@ export function UndercoverSettings({
             </button>
           ))}
         </div>
-        {config.voteDuration === 0 && (
-          <p className="mt-1 text-[11px] font-bold text-[#786b51]">
-            Tanpa timer — otomatis berjalan 30 detik jika tinggal 1 pemain yang belum vote.
-          </p>
-        )}
       </div>
 
       {/* Mode Vote */}

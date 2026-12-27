@@ -780,10 +780,10 @@ function SectorLeaderboardList({
             className={[
               "rounded-2xl border-2 p-2.5",
               isFirst
-                ? "border-[#f59e0b] bg-[#fef9c3] text-[#451a03]"
+                ? "border-[#e2a336] bg-gradient-to-r from-[#fff1b8] via-[#ffe694] to-[#ffd972] text-[#4a2638] shadow-[0_2px_0_rgba(217,145,28,0.22)]"
                 : isMine
                   ? "border-[#e0326a] bg-[#fff0f5] text-[#3d2940]"
-                  : "border-[#d8cfa3] bg-[#fffdf0] text-[#3d2940]",
+                  : "border-[#d8cfa3] bg-[#fffef7] text-[#3d2940]",
             ].join(" ")}
           >
             {/* Header Row: Rank + Bold Squad Name (Left) | Completion Time + Mistake Count (Right) */}

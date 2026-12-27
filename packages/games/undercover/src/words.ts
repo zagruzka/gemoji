@@ -199,7 +199,7 @@ export const DEFAULT_UNDERCOVER_WORDS: readonly SeedWordPair[] = [
   { wordA: "Dadar Gulung", wordB: "Kue Putu" },
   { wordA: "Cakwe", wordB: "Odading" },
   { wordA: "Abon", wordB: "Dendeng" },
-  { wordA: "Empal", wordB: "Paru Goreng" },
+  { wordA: "Empal", wordB: "Rendang" },
   { wordA: "Nasi Pecel", wordB: "Nasi Campur" },
   { wordA: "Mie Kocok", wordB: "Mie Aceh" },
 

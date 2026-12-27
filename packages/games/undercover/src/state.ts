@@ -87,6 +87,7 @@ export interface UndercoverState extends BaseGameState {
   lastElimination: EliminationRecord | null;
   mrBlankGuessPlayerId: string | null;
   mrBlankLastGuess: string | null;
+  mrBlankLastGuessCorrect: boolean | null;
   mrBlankLastGuessSeq: number;
   winner: GameResult | null;
   roundScoreDelta: Record<string, number>;
@@ -139,6 +140,7 @@ export interface UndercoverPlayerView {
   lastElimination: EliminationRecord | null;
   mrBlankGuessPlayerId: string | null;
   mrBlankLastGuess: string | null;
+  mrBlankLastGuessCorrect: boolean | null;
   mrBlankLastGuessSeq: number;
   winner: GameResult | null;
   revealSummary: {

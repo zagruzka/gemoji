@@ -141,6 +141,7 @@ export function WordspamBoard({
           <div className="mb-5 space-y-2">
             {sortedByScore.map((p, idx) => {
               const isOffline = onlineById?.[p.id] === false;
+              const isFirst = idx === 0;
               return (
                 <div
                   key={p.id}
@@ -148,18 +149,28 @@ export function WordspamBoard({
                     "flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-2",
                     isOffline
                       ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
-                      : idx === 0
-                        ? "border-[#e0326a] bg-[#fff9dc]"
-                        : "border-[#d8cfa3] bg-[#fffdf0]",
+                      : isFirst
+                        ? "border-[#e2a336] bg-gradient-to-r from-[#fff1b8] via-[#ffe694] to-[#ffd972] shadow-[0_2px_0_rgba(217,145,28,0.22)]"
+                        : "border-[#d8cfa3] bg-[#fffef7]",
                   ].join(" ")}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="font-display w-5 shrink-0 text-center text-sm font-bold text-[#786b51]">
+                    <span
+                      className={[
+                        "font-display w-5 shrink-0 text-center text-sm font-extrabold",
+                        isFirst && !isOffline ? "text-[#9a5508]" : "text-[#786b51]",
+                      ].join(" ")}
+                    >
                       #{idx + 1}
                     </span>
                     <AvatarBadge avatar={p.avatar} size="sm" offline={isOffline} />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 truncate text-sm font-extrabold text-[#3d2940]">
+                      <div
+                        className={[
+                          "flex items-center gap-1.5 truncate text-sm font-extrabold",
+                          isFirst && !isOffline ? "text-[#4a2638]" : "text-[#3d2940]",
+                        ].join(" ")}
+                      >
                         <span className="truncate">{p.nickname}</span>
                         {isOffline && (
                           <span className="shrink-0 rounded-md bg-[#ffd4e2] px-1.5 py-0.5 text-[10px] font-extrabold text-[#b82052]">
@@ -167,12 +178,24 @@ export function WordspamBoard({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] font-bold text-[#786b51]">
+                      <div
+                        className={[
+                          "text-[11px] font-bold",
+                          isFirst && !isOffline ? "text-[#9a5508]/85" : "text-[#786b51]",
+                        ].join(" ")}
+                      >
                         {p.correctCount} benar · {p.penaltyCount} penalti
                       </div>
                     </div>
                   </div>
-                  <span className="font-display shrink-0 rounded-full border-2 border-[#e0326a] bg-[#ffe694] px-3 py-0.5 text-xs font-bold text-[#5c1632]">
+                  <span
+                    className={[
+                      "font-display shrink-0 rounded-full border px-3 py-0.5 text-xs font-bold text-[#5c1632]",
+                      isFirst && !isOffline
+                        ? "border-[#e2a336]/55 bg-[#fff9e2]"
+                        : "border-[#d8cfa3] bg-[#ebe4be]",
+                    ].join(" ")}
+                  >
                     {p.score} / {view.config.targetPoints}
                   </span>
                 </div>

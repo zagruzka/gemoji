@@ -695,9 +695,9 @@ export function TagdashBoard({
           rp = { x: p.x, y: p.y, trail: [] };
           renderPlayersRef.current.set(p.id, rp);
         } else {
-        // Jump snap on portal teleport or ice-hole respawn back to safe entry (> 70px)
-        const jumpDist = Math.hypot(p.x - rp.x, p.y - rp.y);
-        if (jumpDist > 70) {
+          // Jump snap on portal teleport or ice-hole respawn back to safe entry (> 70px)
+          const jumpDist = Math.hypot(p.x - rp.x, p.y - rp.y);
+          if (jumpDist > 70) {
             rp.x = p.x;
             rp.y = p.y;
             rp.trail = [];
@@ -1201,7 +1201,7 @@ export function TagdashBoard({
                     isOffline
                       ? "border-dashed border-[#e0326a] bg-[#fff0f5] opacity-80"
                       : isChampionRow
-                        ? "border-[#d97706] bg-gradient-to-r from-[#ffe66d] via-[#ffd42e] to-[#ffbe2e] shadow-[0_3px_0_rgba(180,83,9,0.28)]"
+                        ? "border-[#e2a336] bg-gradient-to-r from-[#fff1b8] via-[#ffe694] to-[#ffd972] shadow-[0_2px_0_rgba(217,145,28,0.22)]"
                         : "border-[#d8cfa3] bg-[#fffef7]",
                   ].join(" ")}
                 >
@@ -1209,7 +1209,7 @@ export function TagdashBoard({
                     <span
                       className={[
                         "font-display w-5 text-center text-sm font-extrabold",
-                        isChampionRow && !isOffline ? "text-[#7c2d12]" : "text-[#786b51]",
+                        isChampionRow && !isOffline ? "text-[#9a5508]" : "text-[#786b51]",
                       ].join(" ")}
                     >
                       #{idx + 1}
@@ -1218,7 +1218,7 @@ export function TagdashBoard({
                     <span
                       className={[
                         "truncate text-sm font-extrabold",
-                        isChampionRow && !isOffline ? "text-[#4a1129]" : "text-[#3d2940]",
+                        isChampionRow && !isOffline ? "text-[#4a2638]" : "text-[#3d2940]",
                       ].join(" ")}
                     >
                       {p.nickname}
@@ -1229,7 +1229,7 @@ export function TagdashBoard({
                     className={[
                       "font-display inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold text-[#5c1632]",
                       isChampionRow && !isOffline
-                        ? "border-[#b45309]/40 bg-[#fff9db]"
+                        ? "border-[#e2a336]/55 bg-[#fff9e2]"
                         : "border-[#d8cfa3] bg-[#ebe4be]",
                     ].join(" ")}
                   >
@@ -1307,8 +1307,8 @@ export function TagdashBoard({
           )}
 
           {view.phase !== "GAME_OVER" && me && !me.alive && (
-            <div className="pointer-events-none absolute inset-x-4 bottom-3 rounded-xl border-2 border-[#e0326a] bg-[#1c1028]/90 px-3 py-1.5 text-center text-xs font-extrabold text-[#ffd0df]">
-              Kamu tereliminasi — menonton sisa pertandingan...
+            <div className="pointer-events-none absolute inset-x-4 bottom-1 rounded-xl border-2 border-[#e0326a] bg-[#1c1028]/50 px-3 py-1.5 text-center text-xs font-extrabold text-[#ffd0df]">
+              Kamu tereliminasi
             </div>
           )}
         </div>
